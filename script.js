@@ -180,11 +180,26 @@ function getWcagResults(background, foreground) {
   };
 }
 
-function setResult(id, passed) {
-  const element = $(id);
+function formatRatio(ratio) {
+  // 반올림으로 미달 수치가 통과 기준처럼 보이지 않도록 처리
+  return (Math.floor(ratio * 100) / 100).toFixed(2);
+}
 
+function setResult(id, passed, ratio, threshold, basicThreshold, large) {
+  const element = $(id);
   element.textContent = passed ? "통과" : "미달";
   element.className = passed ? "pass" : "fail";
+  const description = $(id + "Description");
+  const size = large ? "큰 글자" : "일반 글자";
+  const advanced = threshold > basicThreshold;
+  const current = formatRatio(ratio);
+  if (passed) {
+    description.textContent = `${threshold}:1 이상의 대비율을 충족했어요. ${size}에 적용되는 ${advanced ? "높은" : "기본"} 대비 기준을 만족합니다.`;
+  } else if (advanced && ratio >= basicThreshold) {
+    description.textContent = `기본 기준은 충족했어요. 더 높은 기준까지 통과하려면 ${threshold}:1 이상의 대비율이 필요해요.`;
+  } else {
+    description.textContent = `현재 ${current}:1입니다. ${size}의 ${advanced ? "높은" : "기본"} 기준을 통과하려면 ${threshold}:1 이상이 필요해요. 글자색과 배경색의 차이를 더 크게 조정해 보세요.`;
+  }
 }
 
 function updateContrast() {
@@ -195,12 +210,12 @@ function updateContrast() {
 
   const results = getWcagResults(background, foreground);
 
-  $("contrastRatio").textContent = results.ratio.toFixed(2);
+  $("contrastRatio").textContent = formatRatio(results.ratio);
 
-  setResult("aaResult", results.aa);
-  setResult("aaLargeResult", results.aaLarge);
-  setResult("aaaResult", results.aaa);
-  setResult("aaaLargeResult", results.aaaLarge);
+  setResult("aaResult", results.aa, results.ratio, 4.5, 4.5, false);
+  setResult("aaLargeResult", results.aaLarge, results.ratio, 3, 3, true);
+  setResult("aaaResult", results.aaa, results.ratio, 7, 4.5, false);
+  setResult("aaaLargeResult", results.aaaLarge, results.ratio, 4.5, 3, true);
 
   $("previewBox").style.backgroundColor = background;
   $("previewBox").style.color = foreground;
@@ -219,6 +234,7 @@ function updateColorsFromPicker() {
   updateContrast();
   updateRecommendations();
   updateVisionSimulation();
+  generatePalettes();
 }
 
 function updateColorsFromHex() {
@@ -227,6 +243,8 @@ function updateColorsFromHex() {
 
   if (!background || !foreground) {
     alert("올바른 HEX 색상 코드를 입력해 주세요. 예: #7657E8");
+    bgHex.value = bgColor.value.toUpperCase();
+    textHex.value = textColor.value.toUpperCase();
     return;
   }
 
@@ -281,7 +299,19 @@ function getRecommendedColors(background, threshold) {
     });
   }
 
-  return candidates;
+  return candidates.sort((a,b)=>b.ratio-a.ratio);
+}
+
+function recommendationTarget() {
+  return $("recommendationTarget").value === "7" ? 7 : 4.5;
+}
+
+function targetName(threshold) {
+  return threshold === 7 ? "AAA (높은 기준)" : "AA (기본 기준)";
+}
+
+function achievedName(ratio) {
+  return ratio >= 7 ? "AAA (높은 기준) 충족" : ratio >= 4.5 ? "AA (기본 기준) 충족" : "AA (기본 기준) 미달";
 }
 
 function renderRecommendations() {
@@ -292,15 +322,20 @@ function renderRecommendations() {
 
   if (!background) return;
 
-  const recommendations = getRecommendedColors(background, 4.5);
+  const threshold = recommendationTarget();
+  const recommendations = getRecommendedColors(background, threshold);
 
   if (recommendations.length === 0) {
     const message = document.createElement("p");
     message.className = "muted";
     message.textContent =
-      "현재 배경색에서는 검정과 흰색 모두 기본 기준을 충족하지 못합니다. 배경색을 조정해 보세요.";
-
-    container.appendChild(message);
+      "현재 배경색에서는 선택한 높은 기준을 충족하는 글자색이 없습니다. 배경 밝기를 조정하면 충족할 수 있어요.";
+    const adjusted = bestPair(adjustBackground(background,threshold));
+    container.append(message, makeButton("조정된 배경 "+adjusted.background+" / 글자 "+adjusted.foreground+" 적용", ()=>{
+      bgHex.value=adjusted.background;
+      textHex.value=adjusted.foreground;
+      updateColorsFromHex();
+    }));
     return;
   }
 
@@ -315,7 +350,7 @@ function renderRecommendations() {
 
     const code = document.createElement("span");
     code.className = "color-chip-code";
-    code.textContent = `${item.hex} · ${item.ratio.toFixed(2)}:1`;
+    code.textContent = `${item.hex} · ${formatRatio(item.ratio)}:1 · ${achievedName(item.ratio)}`;
 
     chip.append(swatch, code);
 
@@ -337,10 +372,10 @@ function updateRecommendations() {
 // 5. 컬러 팔레트 생성기
 // ------------------------------------
 
-function createPalette(baseColor) {
+function createPalette(baseColor, threshold=4.5) {
   const hsl = hexToHsl(baseColor);
 
-  return {
+  const groups = {
     analogous: [
       hslToHex(hsl.h - 30, hsl.s, hsl.l),
       baseColor,
@@ -363,195 +398,630 @@ function createPalette(baseColor) {
       hslToHex(hsl.h + 240, hsl.s, hsl.l)
     ]
   };
+  return Object.fromEntries(Object.entries(groups).map(([key,colors])=>[key,colors.map(color=>adjustBackground(color,threshold))]));
+}
+
+// 기준을 충족할 수 없는 배경색만 색상과 채도를 유지하며 명도 조정.
+function adjustBackground(background, threshold) {
+  if (bestPair(background).ratio >= threshold) return background;
+  return accessibleInk(background,[],threshold,color=>bestPair(color).ratio>=threshold);
+}
+
+// 각 배경에 가장 높은 대비를 내는 검정 또는 흰색을 선택합니다.
+function bestPair(background) {
+  const black = getContrastRatio(background, "#000000");
+  const white = getContrastRatio(background, "#FFFFFF");
+  const foreground = black >= white ? "#000000" : "#FFFFFF";
+  return {background: normalizeHex(background), foreground,
+    ...getWcagResults(background, foreground)};
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+async function copyPaletteText(value) {
+  try {
+    await navigator.clipboard.writeText(value);
+    $("paletteStatus").textContent = "복사했습니다.";
+    $("themeCopyStatus").textContent = value.startsWith(":root") ? "CSS 변수를 복사했어요." : "색상 코드를 복사했어요.";
+  } catch {
+    $("paletteStatus").textContent = "자동 복사를 사용할 수 없습니다.";
+    $("themeCopyStatus").textContent = "직접 복사 창을 열었어요.";
+    window.prompt("직접 복사해 주세요.", value);
+  }
+}
+
+function statusLabel(label, passed) {
+  return el("span", "pair-status " + (passed ? "pass" : "fail"), label + " " + (passed ? "통과" : "미달"));
 }
 
 function renderPalette(containerId, colors) {
   const container = $(containerId);
-
-  container.innerHTML = "";
-
+  container.replaceChildren();
   colors.forEach(color => {
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = "palette-color";
-
-    const swatch = document.createElement("div");
-    swatch.className = "palette-color-swatch";
-    swatch.style.backgroundColor = color;
-
-    const code = document.createElement("span");
-    code.textContent = color;
-
-    item.append(swatch, code);
-
-    item.addEventListener("click", () => {
-      if (!navigator.clipboard) {
-        alert("클립보드 기능을 사용할 수 없는 환경입니다.");
-        return;
-      }
-
-      navigator.clipboard.writeText(color)
-        .then(() => alert(`${color} 복사 완료`))
-        .catch(() => alert("클립보드 복사에 실패했습니다."));
-    });
-
-    container.appendChild(item);
+    const pair = bestPair(color);
+    const card = el("article", "pair-card");
+    const sample = el("div", "pair-sample", "가독성 미리보기 Aa");
+    sample.style.backgroundColor = pair.background;
+    sample.style.color = pair.foreground;
+    const body = el("div", "pair-body");
+    for (const [label, hex] of [["배경색", pair.background], ["추천 글자색", pair.foreground]]) {
+      const row = el("div", "pair-line");
+      const code = makeButton(hex, () => copyPaletteText(hex));
+      code.className = "hex-copy";
+      code.title = label + " 복사";
+      row.append(el("span", "", label), code);
+      body.appendChild(row);
+    }
+    const ratio = el("div", "pair-ratio");
+    ratio.append(el("span", "", "색상 대비율"), el("strong", "", formatRatio(pair.ratio) + ":1"));
+    const status = el("div", "pair-status-row");
+    status.append(statusLabel(achievedName(pair.ratio).replace(/ 충족$| 미달$/,""), pair.ratio>=recommendationTarget()));
+    body.append(ratio, status);
+    body.append(el("p", "pair-note", pair.aaa ? "일반 글자의 높은 기준까지 충족해요." : "일반 글자에 사용할 수 있는 기본 기준을 충족해요."));
+    card.append(sample, body);
+    container.appendChild(card);
   });
 }
 
-function generatePalettes() {
-  const baseColor = normalizeHex(bgHex.value);
-
-  if (!baseColor) return;
-
-  currentPalettes = createPalette(baseColor);
-
-  renderPalette("analogousPalette", currentPalettes.analogous);
-  renderPalette("complementaryPalette", currentPalettes.complementary);
-  renderPalette("triadicPalette", currentPalettes.triadic);
+// 페이지와 카드 양쪽에서 4.5:1 이상이 되는 가장 가까운 명도 후보.
+function accessibleInk(preferred, surfaces, threshold=4.5, extra=()=>true) {
+  const passes = color => surfaces.every(bg => getContrastRatio(bg,color) >= threshold) && extra(color);
+  if (passes(preferred)) return preferred;
+  const {h,s,l} = hexToHsl(preferred);
+  let closest = null, distance = Infinity;
+  for (let i = 0; i <= 100; i++) {
+    const candidate = hslToHex(h,s,i);
+    const delta = Math.abs(hexToHsl(candidate).l-l);
+    if (delta < distance && passes(candidate)) {
+      closest = candidate;
+      distance = delta;
+    }
+  }
+  if (closest) return closest;
+  if (passes("#000000")) return "#000000";
+  if (passes("#FFFFFF")) return "#FFFFFF";
+  throw new Error("조건에 맞는 색상 후보가 없습니다.");
 }
 
-$("generatePalette").addEventListener("click", generatePalettes);
+// 공통 색상을 용도별 역할에 맞게 구성합니다.
+const designPurposes = {
+  presentation: {
+    label:"프레젠테이션 · PPT",
+    roles:{page:"슬라이드 배경",card:"그래프 영역 배경",body:"본문 글자",heading:"제목 글자",button:"그래프 주요 계열",buttonText:"주요 계열 수치",accent:"강조 글자",graphSecondary:"그래프 비교 계열",graphSecondaryText:"비교 계열 수치"},
+    pairs:[["슬라이드 제목","page","heading"],["슬라이드 본문","page","body"],["그래프 제목","card","heading"],["그래프 항목명","card","body"],["강조 글자","page","accent"],["주요 계열 수치","button","buttonText"],["비교 계열 수치","graphSecondary","graphSecondaryText"]]
+  },
+  document:{
+    label:"보고서 · 문서",
+    roles:{page:"문서 배경",card:"요약 영역 배경",body:"본문 글자",heading:"제목 글자",button:"표 머리글 배경",buttonText:"표 머리글 글자",accent:"강조 글자"},
+    pairs:[["문서 제목","page","heading"],["문서 본문","page","body"],["요약 제목","card","heading"],["요약 본문","card","body"],["표 머리글","button","buttonText"],["표 본문","card","body"],["강조 글자","page","accent"]]
+  },
+  web:{
+    label:"웹사이트 · 앱",
+    roles:{page:"페이지 배경색",card:"카드 배경색",body:"본문 글자색",heading:"제목 글자색",button:"버튼 배경색",buttonText:"버튼 글자색",accent:"강조 글자색"},
+    pairs:[["페이지 제목","page","heading"],["페이지 본문","page","body"],["카드 제목","card","heading"],["카드 본문","card","body"],["버튼 글자","button","buttonText"],["카드 강조 글자","card","accent"],["페이지 강조 글자","page","accent"]]
+  },
+  poster:{
+    label:"포스터 · 카드뉴스",
+    roles:{page:"포스터 배경",card:"정보 영역 배경",body:"보조 문구",heading:"메인 문구",button:"포인트 배경",buttonText:"포인트 글자",accent:"강조 문구"},
+    pairs:[["메인 문구","page","heading"],["보조 문구","page","body"],["정보 영역 제목","card","heading"],["정보 영역 본문","card","body"],["포인트 글자","button","buttonText"],["강조 문구","page","accent"]]
+  }
+};
+let currentThemePalette = null;
+let currentPurpose = "presentation";
+function purposeOf(theme) { return theme.purpose || "web"; }
+function designConfig(theme) { return designPurposes[purposeOf(theme)]; }
+
+// 주요/비교 계열은 그래프에서 글자와 별개의 요소로 3:1 대비를 확보합니다.
+function buildTheme(base, mode, purpose=currentPurpose, threshold=4.5) {
+  const dark = mode === "dark";
+  const {h,s} = hexToHsl(base);
+  // 포스터는 기준색 자체를 큰 배경으로 쓰고, 다른 배경은 낮은 채도의 톤을 사용합니다.
+  const page = purpose==="poster"
+    ? hslToHex(h,Math.min(s,80),dark?18:92)
+    : hslToHex(h, Math.min(s,24), dark ? 10 : 97);
+  const card = hslToHex(h, Math.min(s,20), dark ? 15 : 100);
+  const surfaces = [page,card];
+  const button = accessibleInk(base,surfaces,3,color=>bestPair(color).ratio>=threshold);
+  const roles = {page, card,
+    body: accessibleInk(hslToHex(h, Math.min(s,20), dark?88:20), surfaces,threshold),
+    heading: accessibleInk(hslToHex(h, Math.min(s,65), dark?96:12), surfaces,threshold),
+    button, buttonText:bestPair(button).foreground,
+    accent:accessibleInk(base,surfaces,threshold)
+  };
+  if (purpose==="presentation") {
+    const other=hslToHex(h+145, Math.max(38,Math.min(75,s)),dark?62:40);
+    roles.graphSecondary=accessibleInk(other,[card],3,color=>bestPair(color).ratio>=threshold);
+    roles.graphSecondaryText=bestPair(roles.graphSecondary).foreground;
+  }
+  return {base,mode,purpose,threshold,roles};
+}
+
+function themeCSS(theme) {
+  const names={page:"page-bg",card:"card-bg",body:"body-text",heading:"heading-text",button:"button-bg",buttonText:"button-text",accent:"accent"};
+  return ":root {\n" + Object.entries(names).map(([key,name]) =>
+    "  --" + name + ": " + theme.roles[key] + ";"
+  ).join("\n") + "\n}";
+}
+function roleList(theme) {
+  return Object.entries(designConfig(theme).roles).map(([key,label])=>label+": "+theme.roles[key]).join("\n");
+}
+
+function renderDesignExample(example, theme) {
+  const purpose=purposeOf(theme);
+  example.replaceChildren();
+  example.dataset.purpose=purpose;
+  const top=el("div","theme-example-top");
+  top.append(el("strong","",designConfig(theme).label),el("span","","사용 예시"));
+  const body=el("div","theme-example-body");
+  if (purpose==="presentation") {
+    body.append(el("p","design-kicker","프로젝트 성과 발표"),
+      el("h4","","성과 분석 및 향후 계획"),
+      el("p","","주요 지표의 변화를 한눈에 확인합니다."));
+    const chart=el("div","theme-example-card");
+    chart.appendChild(el("h5","","주요 성과 비교"));
+    const columns=el("div","design-chart");
+    [["1분기",40,"secondary"],["2분기",60,"primary"],["3분기",55,"secondary"],["4분기",85,"primary"]].forEach(([name,value,kind])=>{
+      const col=el("div","design-bar-col");
+      const track=el("div","design-bar-track");
+      const bar=el("div","design-bar "+kind,String(value));
+      bar.style.height=value+"%";
+      track.appendChild(bar);
+      col.append(track,el("span","design-bar-label",name));
+      columns.appendChild(col);
+    });
+    chart.appendChild(columns);
+    body.appendChild(chart);
+  } else if (purpose==="document") {
+    body.append(el("h4","","프로젝트 결과 보고서"),
+      el("p","design-kicker","1. 프로젝트 개요"),
+      el("p","","프로젝트의 목적, 진행 과정 및 주요 결과를 정리합니다."));
+    const summary=el("div","theme-example-card");
+    summary.append(el("h5","","핵심 요약"),el("p","","주요 목표 달성 여부와 개선 사항을 확인합니다."));
+    const table=el("table","design-doc-table");
+    const head=el("thead"), header=el("tr");
+    ["구분","결과"].forEach(v=>header.appendChild(el("th","",v)));
+    head.appendChild(header);
+    const rows=el("tbody");
+    [["문서 검토","완료"],["결과 정리","진행 중"]].forEach(values=>{
+      const row=el("tr");values.forEach(v=>row.appendChild(el("td","",v)));rows.appendChild(row);
+    });
+    table.append(head,rows);
+    body.append(summary,table);
+  } else if (purpose==="poster") {
+    body.append(el("p","design-kicker","디자인 워크숍"),
+      el("h4","","색상이 만드는 변화"),
+      el("p","","보기 좋은 색상과 읽기 좋은 색상을 함께 찾아보세요."),
+      el("span","theme-example-button","포인트 문구"));
+    const info=el("div","theme-example-card poster-info");
+    info.append(el("h5","","누구나 참여할 수 있어요"),el("p","","색상 조합과 가독성의 기본 원리를 함께 알아봅니다."));
+    body.appendChild(info);
+  } else {
+    body.append(el("h4","","읽기 좋은 디자인을 시작하세요."),el("p","","페이지의 배경색, 글자색, 버튼 색상이 함께 사용되는 예시입니다."));
+    const card=el("div","theme-example-card");
+    card.append(el("h5","","콘텐츠 카드"),el("p","","내용을 읽기 쉽게 만드는 색상 조합입니다."),
+      el("span","theme-example-link","강조 글자 예시"),
+      el("span","theme-example-button","버튼 색상 예시"));
+    body.appendChild(card);
+  }
+  example.append(top,body);
+}
+
+function graphicsForTheme(theme) {
+  if(purposeOf(theme)!=="presentation")return [];
+  return [["주요 계열 막대 / 그래프 배경","button"],["비교 계열 막대 / 그래프 배경","graphSecondary"]].map(([label,key])=>{
+    const background=theme.roles.card, foreground=theme.roles[key];
+    const ratio=getContrastRatio(background,foreground);
+    return {label,background,foreground,ratio,passed:ratio>=3};
+  });
+}
+
+function renderTheme(theme) {
+  currentThemePalette = theme;
+  currentPurpose = purposeOf(theme);
+  const config=designConfig(theme);
+  const {roles} = theme;
+  document.querySelectorAll("button[data-purpose]").forEach(button=>{
+    button.setAttribute("aria-pressed",String(button.dataset.purpose===currentPurpose));
+  });
+  $("copyThemeCss").hidden=currentPurpose!=="web";
+  $("themeCopyStatus").textContent="";
+  const example = $("themeExample");
+  Object.entries(roles).forEach(([key,value]) => example.style.setProperty("--preview-"+key,value));
+  renderDesignExample(example,theme);
+  const roleContainer = $("themeRoles");
+  roleContainer.replaceChildren();
+  Object.entries(config.roles).forEach(([key,label]) => {
+    const card=el("div","theme-role");
+    const swatch=el("span","theme-role-swatch");
+    swatch.style.backgroundColor = roles[key];
+    const text=el("div","theme-role-text");
+    text.append(el("span","",label),makeButton(roles[key],()=>copyPaletteText(roles[key])));
+    card.append(swatch,text);
+    roleContainer.appendChild(card);
+  });
+  const checks=$("themeChecks");
+  checks.replaceChildren();
+  config.pairs.forEach(([label,bg,fg]) => {
+    const result=getWcagResults(roles[bg],roles[fg]);
+    const row=el("div","theme-check");
+    const left=el("div","theme-check-info");
+    left.append(el("strong","",label),el("small","",roles[bg]+" / "+roles[fg]));
+    const right=el("div","theme-check-result");
+    right.append(el("strong","",formatRatio(result.ratio)+":1"),
+      statusLabel(result.ratio >= (theme.threshold||4.5) ? achievedName(result.ratio).replace(/ 충족$/,"") : targetName(theme.threshold||4.5),result.ratio >= (theme.threshold||4.5)));
+    row.append(left,right);
+    checks.appendChild(row);
+  });
+  graphicsForTheme(theme).forEach(({label,background,foreground,ratio})=>{
+    const row=el("div","theme-check");
+    const left=el("div","theme-check-info");
+    left.append(el("strong","",label),el("small","",background+" / "+foreground+" · 그래픽 대비 참고 기준 3:1"));
+    const right=el("div","theme-check-result");
+    right.append(el("strong","",formatRatio(ratio)+":1"),statusLabel("3:1 기준",ratio>=3));
+    row.append(left,right);checks.appendChild(row);
+  });
+  $("themeNotice").textContent = currentPurpose==="web"
+    ?"선택한 일반 글자 대비 기준을 적용합니다. 웹 접근성 전체를 보장하지는 않습니다."
+    :"WCAG는 웹 접근성 기준이며 이 결과는 "+config.label+"의 색상 가독성을 위한 참고 지표입니다. 실제 화면·인쇄·투사 환경은 별도로 확인하세요.";
+}
+
+function generatePalettes() {
+  const picker=$("paletteBase");
+  picker.disabled=$("paletteSync").checked;
+  if ($("paletteSync").checked) picker.value=bgColor.value;
+  const baseColor=normalizeHex(picker.value);
+  if (!baseColor) return;
+  $("paletteBaseHex").textContent=baseColor;
+  const threshold=recommendationTarget();
+  currentPalettes=createPalette(baseColor,threshold);
+  const original=createPalette(baseColor,4.5);
+  const adjusted=Object.keys(original).some(key=>original[key].some((color,i)=>color!==currentPalettes[key][i]));
+  $("paletteTargetNotice").textContent=targetName(threshold)+" · "+threshold+":1 이상"+(adjusted?" · 기준 충족을 위해 일부 배경색의 밝기를 조정했어요.":" · 모든 배경색을 그대로 유지했어요.");
+  renderPalette("analogousPalette",currentPalettes.analogous);
+  renderPalette("complementaryPalette",currentPalettes.complementary);
+  renderPalette("triadicPalette",currentPalettes.triadic);
+  renderTheme(buildTheme(baseColor,$("themeMode").value,currentPurpose,threshold));
+}
+$("recommendationTarget").addEventListener("change",()=>{updateRecommendations();generatePalettes();});
+$("paletteBase").addEventListener("input",generatePalettes);
+$("paletteSync").addEventListener("change",generatePalettes);
+$("themeMode").addEventListener("change",generatePalettes);
+document.querySelectorAll("button[data-purpose]").forEach(button=>button.addEventListener("click",()=>{
+  currentPurpose=button.dataset.purpose;
+  generatePalettes();
+}));
+$("copyThemeColors").addEventListener("click",()=>copyPaletteText(roleList(currentThemePalette)));
+$("copyThemeCss").addEventListener("click",()=>{
+  if(currentPurpose==="web")copyPaletteText(themeCSS(currentThemePalette));
+});
+$("saveThemePalette").addEventListener("click",()=>{
+  const theme=currentThemePalette;
+  openSave("theme",Object.values(theme.roles),theme);
+});
 
 // ------------------------------------
 // 6. 팔레트 저장 및 불러오기
 // ------------------------------------
 
-function getSavedPalettes() {
+const COLLECTION_KEY = "colorcheck-collection-v13";
+const paletteTypes = {
+  analogous: "유사색", complementary: "보색", triadic: "삼각 배색",
+  contrast: "접근성 검사 조합", custom: "사용자 정의", image: "이미지 추출", theme:"디자인 색상 조합"
+};
+let customColors = [bgColor.value.toUpperCase(), textColor.value.toUpperCase()];
+let extractedColors = [];
+let pendingSave = null;
+
+function validColors(colors) {
+  return Array.isArray(colors) && colors.length >= 1 && colors.length <= 10 &&
+    colors.every(color => typeof color === "string" && normalizeHex(color));
+}
+
+function validTheme(theme) {
+  return theme && typeof theme.base === "string" && normalizeHex(theme.base) &&
+    ["light","dark"].includes(theme.mode) && theme.roles &&
+    Object.hasOwn(designPurposes,purposeOf(theme)) &&
+    (theme.threshold===undefined || [4.5,7].includes(theme.threshold)) &&
+    Object.keys(designConfig(theme).roles).every(key => typeof theme.roles[key] === "string" && normalizeHex(theme.roles[key]));
+}
+
+function readCollection() {
   try {
-    const saved = JSON.parse(
-      localStorage.getItem("colorcheck-palettes") || "[]"
-    );
-
-    if (!Array.isArray(saved)) return [];
-
-    return saved.filter(item =>
-      item &&
-      typeof item.name === "string" &&
-      ["analogous", "complementary", "triadic"].every(key =>
-        Array.isArray(item[key]) &&
-        item[key].length === 3 &&
-        item[key].every(color => normalizeHex(color) !== null)
-      )
-    );
+    const raw = localStorage.getItem(COLLECTION_KEY);
+    if (raw !== null) {
+      const data = JSON.parse(raw);
+      if (!Array.isArray(data)) return [];
+      return data.filter(p => p && typeof p.id === "string" &&
+        typeof p.name === "string" && Object.hasOwn(paletteTypes, p.type) &&
+        validColors(p.colors) && (p.type !== "contrast" || p.colors.length === 2) &&
+        (p.type !== "theme" || validTheme(p.theme)));
+    }
+    // V12 및 이전 구조는 각 배색을 별도 항목으로 보존합니다.
+    const migrated = [];
+    for (const key of ["colorcheck-palettes", "colorcheck-saved-palettes"]) {
+      let old;
+      try { old = JSON.parse(localStorage.getItem(key) || "[]"); } catch { continue; }
+      if (!Array.isArray(old)) continue;
+      old.forEach((p, i) => {
+        if (!p || typeof p.name !== "string") return;
+        const groups = p.colors || p;
+        for (const type of ["analogous", "complementary", "triadic"]) {
+          if (!validColors(groups[type])) continue;
+          migrated.push({id: key + "-" + i + "-" + type,
+            name: p.name + " · " + paletteTypes[type], type,
+            colors: groups[type].map(normalizeHex)});
+        }
+      });
+    }
+    return migrated;
   } catch {
     return [];
   }
 }
 
-function savePalettesToStorage(palettes) {
-  localStorage.setItem(
-    "colorcheck-palettes",
-    JSON.stringify(palettes)
-  );
+function writeCollection(items) {
+  try {
+    localStorage.setItem(COLLECTION_KEY, JSON.stringify(items));
+    return true;
+  } catch {
+    $("saveMessage").textContent = "브라우저 저장 공간을 사용할 수 없습니다.";
+    return false;
+  }
 }
 
-function renderSavedPalettes() {
-  const container = $("savedPalettes");
-  const palettes = getSavedPalettes();
+function makeButton(label, action) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "small-button";
+  button.textContent = label;
+  button.addEventListener("click", action);
+  return button;
+}
 
-  container.innerHTML = "";
-
-  if (palettes.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "muted";
-    empty.textContent = "저장된 팔레트가 없습니다.";
-    container.appendChild(empty);
-    return;
-  }
-
-  palettes.forEach((palette, index) => {
-    const item = document.createElement("div");
-    item.className = "saved-palette";
-
-    const info = document.createElement("div");
-    info.className = "saved-palette-info";
-
-    const name = document.createElement("strong");
-    name.textContent = palette.name;
-
-    const swatches = document.createElement("div");
-    swatches.className = "saved-swatches";
-
-    palette.analogous.forEach(color => {
-      const swatch = document.createElement("span");
-      swatch.style.backgroundColor = color;
-      swatches.appendChild(swatch);
-    });
-
-    info.append(name, swatches);
-
-    const actions = document.createElement("div");
-    actions.className = "saved-actions";
-
-    const loadButton = document.createElement("button");
-    loadButton.type = "button";
-    loadButton.className = "small-button";
-    loadButton.textContent = "불러오기";
-
-    loadButton.addEventListener("click", () => {
-      const colors = palette.analogous;
-
-      bgHex.value = colors[0];
-      textHex.value = colors[1];
-
-      updateColorsFromHex();
-      alert("팔레트를 불러왔습니다.");
-    });
-
-    const deleteButton = document.createElement("button");
-    deleteButton.type = "button";
-    deleteButton.className = "small-button";
-    deleteButton.textContent = "삭제";
-
-    deleteButton.addEventListener("click", () => {
-      const updated = getSavedPalettes();
-
-      updated.splice(index, 1);
-
-      savePalettesToStorage(updated);
-      renderSavedPalettes();
-    });
-
-    actions.append(loadButton, deleteButton);
-    item.append(info, actions);
-
+function renderSwatches(container, colors, copy = false) {
+  container.replaceChildren();
+  colors.forEach(color => {
+    const item = document.createElement(copy ? "button" : "div");
+    item.className = "collection-swatch";
+    if (copy) {
+      item.type = "button";
+      item.title = color + " 복사";
+      item.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(color);
+          $("saveMessage").textContent = color + " 복사 완료";
+        } catch { $("saveMessage").textContent = "복사할 색상 코드: " + color; }
+      });
+    }
+    const swatch = document.createElement("span");
+    swatch.style.backgroundColor = color;
+    const code = document.createElement("small");
+    code.textContent = color;
+    item.append(swatch, code);
     container.appendChild(item);
   });
 }
 
-$("savePalette").addEventListener("click", () => {
-  const name = $("paletteName").value.trim();
-
-  if (!name) {
-    alert("팔레트 이름을 입력해 주세요.");
-    return;
-  }
-
-  if (!currentPalettes.analogous.length) {
-    generatePalettes();
-  }
-
-  const palettes = getSavedPalettes();
-
-  if (palettes.some(item => item.name === name)) {
-    alert("이미 사용 중인 이름입니다.");
-    return;
-  }
-
-  palettes.push({
-    name,
-    ...currentPalettes
+function renderCustomColors() {
+  const container = $("customColors");
+  container.replaceChildren();
+  customColors.forEach((color, index) => {
+    const item = document.createElement("div");
+    item.className = "custom-color";
+    const picker = document.createElement("input");
+    picker.type = "color";
+    picker.value = color;
+    picker.setAttribute("aria-label", (index + 1) + "번 색상");
+    const hex = document.createElement("input");
+    hex.type = "text";
+    hex.maxLength = 7;
+    hex.value = color;
+    hex.setAttribute("aria-label", (index + 1) + "번 HEX 코드");
+    picker.addEventListener("input", () => {
+      customColors[index] = picker.value.toUpperCase();
+      hex.value = customColors[index];
+      renderCustomPairSummary();
+    });
+    hex.addEventListener("change", () => {
+      const value = normalizeHex(hex.value);
+      if (!value) {
+        hex.value = customColors[index];
+        $("saveMessage").textContent = "올바른 HEX 색상 코드를 입력해 주세요.";
+        return;
+      }
+      customColors[index] = value;
+      picker.value = hex.value = value;
+      renderCustomPairSummary();
+    });
+    const remove = makeButton("삭제", () => {
+      customColors.splice(index, 1);
+      renderCustomColors();
+    });
+    remove.disabled = customColors.length === 1;
+    item.append(picker, hex, remove);
+    container.appendChild(item);
   });
+  $("addCustomColor").disabled = customColors.length >= 10;
+  renderCustomPairSummary();
+}
 
-  savePalettesToStorage(palettes);
+function renderCustomPairSummary() {
+  renderPairDetails($("customPairSummary"),customColors.map(bestPair),true);
+}
 
-  $("paletteName").value = "";
+function renderPairDetails(container, pairs, recommended=false) {
+  container.replaceChildren();
+  pairs.forEach(pair => {
+    const row=el("div","saved-pair-row");
+    const sample=el("span","saved-pair-sample","Aa");
+    sample.style.backgroundColor=pair.background;
+    sample.style.color=pair.foreground;
+    const result=getWcagResults(pair.background,pair.foreground);
+    const info=el("div","saved-pair-info", (pair.label ? pair.label+" · " : "")+
+      pair.background+" / "+pair.foreground+" · "+formatRatio(result.ratio)+":1 · "+(recommended?achievedName(result.ratio):
+      "AA "+(result.aa?"통과":"미달")+" · AAA "+(result.aaa?"통과":"미달")));
+    row.append(sample,info);
+    container.appendChild(row);
+  });
+}
 
+function pairsFor(type,colors,theme) {
+  if (type==="theme") return designConfig(theme).pairs.map(([label,bg,fg]) => ({
+    label, background:theme.roles[bg],foreground:theme.roles[fg]
+  }));
+  if (type==="contrast") return [{background:colors[0],foreground:colors[1]}];
+  return colors.map(bestPair);
+}
+
+function loadEditor(colors) {
+  customColors = [...colors];
+  renderCustomColors();
+  $("customEditor").scrollIntoView({block:"center", behavior:"smooth"});
+}
+
+function openSave(type, colors, theme=null) {
+  if (!validColors(colors)) return;
+  pendingSave = {type, colors: colors.map(normalizeHex)};
+  if (["analogous","complementary","triadic","theme"].includes(type)) pendingSave.threshold=theme?.threshold||recommendationTarget();
+  if (theme) {
+    pendingSave.theme = JSON.parse(JSON.stringify(theme));
+    pendingSave.graphics = graphicsForTheme(theme);
+  }
+  pendingSave.pairs = pairsFor(type,pendingSave.colors,pendingSave.theme).map(pair=>({
+    ...pair,...getWcagResults(pair.background,pair.foreground)
+  }));
+  $("saveType").textContent = (type==="theme" ? designConfig(theme).label : paletteTypes[type]) + " · " + colors.length + "개 색상" + (pendingSave.threshold ? " · "+targetName(pendingSave.threshold) : "");
+  renderSwatches($("savePreview"), pendingSave.colors);
+  const preview=$("savePairPreview");
+  preview.replaceChildren();
+  pendingSave.pairs.forEach(pair => preview.appendChild(el("p","muted",
+    (pair.label?pair.label+" · ":"")+pair.background+" / "+pair.foreground+" · "+formatRatio(pair.ratio)+":1 · "+(type==="contrast"?"AA "+(pair.aa?"통과":"미달"):achievedName(pair.ratio)))));
+  (pendingSave.graphics||[]).forEach(item=>preview.appendChild(el("p","muted",item.label+" · "+formatRatio(item.ratio)+":1 · 3:1 기준 "+(item.passed?"통과":"미달"))));
+  $("saveName").value = "";
+  $("saveError").textContent = "";
+  $("saveDialog").showModal();
+  $("saveName").focus();
+}
+
+$("saveForm").addEventListener("submit", event => {
+  event.preventDefault();
+  if (!pendingSave) return;
+  const name = $("saveName").value.trim();
+  if (!name) { $("saveError").textContent = "이름을 입력해 주세요."; return; }
+  const items = readCollection();
+  if (items.some(p => p.name === name)) {
+    $("saveError").textContent = "같은 이름이 있어요. 다른 이름을 입력해 주세요.";
+    return;
+  }
+  const item = {id: Date.now() + "-" + Math.random().toString(36).slice(2),
+    name, ...pendingSave};
+  if (item.type === "contrast") item.results = getWcagResults(...item.colors);
+  if (!writeCollection([item, ...items])) {
+    $("saveError").textContent = "저장하지 못했습니다. 브라우저 설정을 확인해 주세요.";
+    return;
+  }
+  $("saveDialog").close();
+  $("saveMessage").textContent = '"' + name + '" 저장 완료';
   renderSavedPalettes();
-
-  alert("팔레트가 저장되었습니다.");
 });
+$("cancelSave").addEventListener("click", () => $("saveDialog").close());
+$("saveDialog").addEventListener("close", () => { pendingSave = null; });
+$("saveContrast").addEventListener("click", () => openSave("contrast", [bgColor.value, textColor.value]));
+document.querySelectorAll(".save-generated").forEach(button =>
+  button.addEventListener("click", () => openSave(button.dataset.palette, currentPalettes[button.dataset.palette]))
+);
+$("addCustomColor").addEventListener("click", () => {
+  if (customColors.length < 10) { customColors.push("#FFFFFF"); renderCustomColors(); }
+});
+$("useCurrentColors").addEventListener("click", () => {
+  customColors = [bgColor.value.toUpperCase(), textColor.value.toUpperCase()];
+  renderCustomColors();
+});
+$("saveCustomPalette").addEventListener("click", () => openSave("custom", customColors));
+$("saveImagePalette").addEventListener("click", () => openSave("image", extractedColors));
+$("editImagePalette").addEventListener("click", () => loadEditor(extractedColors));
+
+function renderSavedPalettes() {
+  const container = $("savedPalettes");
+  const palettes = readCollection();
+  container.replaceChildren();
+  $("savedCount").textContent = palettes.length + "개 저장됨";
+  if (!palettes.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "아직 저장한 색상 조합이 없습니다.";
+    container.appendChild(empty);
+    return;
+  }
+  palettes.forEach(palette => {
+    const item = document.createElement("article");
+    item.className = "saved-palette";
+    const info = document.createElement("div");
+    info.className = "saved-palette-info";
+    const name = document.createElement("strong");
+    name.textContent = palette.name;
+    const detail = document.createElement("p");
+    detail.className = "muted saved-detail";
+    detail.textContent = (palette.type==="theme" ? designConfig(palette.theme).label : paletteTypes[palette.type]) + " · " + palette.colors.length + "개 색상" + ([4.5,7].includes(palette.threshold) ? " · "+targetName(palette.threshold) : "");
+    if (palette.type === "contrast") {
+      const result = getWcagResults(...palette.colors);
+      detail.textContent += " · 대비율 " + formatRatio(result.ratio) + ":1 · AA 일반 글자 " + (result.aa ? "통과" : "미달");
+    }
+    const swatches = document.createElement("div");
+    swatches.className = "saved-swatches";
+    renderSwatches(swatches, palette.colors, true);
+    info.append(name, detail, swatches);
+    const more=el("details","saved-pair-details");
+    more.appendChild(el("summary","",palette.type==="contrast"?"저장한 색상 대비 결과":"색상 조합 및 충족 기준"));
+    const lines=el("div","saved-pair-lines");
+    // 저장 시 사용한 실제 조합을 다시 평가합니다. 이전 버전은 배경별 추천을 계산합니다.
+    const validPairs=Array.isArray(palette.pairs) && palette.pairs.length>0 && palette.pairs.every(pair=>
+      pair && typeof pair.background==="string" && typeof pair.foreground==="string" &&
+      normalizeHex(pair.background) && normalizeHex(pair.foreground));
+    renderPairDetails(lines, validPairs?palette.pairs:pairsFor(palette.type,palette.colors,palette.theme),palette.type!=="contrast");
+    if(palette.type==="theme") graphicsForTheme(palette.theme).forEach(item=>
+      lines.appendChild(el("p","muted",item.label+" · "+formatRatio(item.ratio)+":1 · 3:1 기준 "+(item.passed?"통과":"미달"))));
+    more.appendChild(lines);
+    info.appendChild(more);
+    const actions = document.createElement("div");
+    actions.className = "saved-actions";
+    actions.append(
+      makeButton(palette.type === "contrast" ? "색상 설정 복원" : palette.type==="theme" ? "디자인 복원" : "편집기에 불러오기", () => {
+        if (palette.type === "contrast") {
+          bgHex.value = palette.colors[0]; textHex.value = palette.colors[1];
+          updateColorsFromHex();
+          bgColor.scrollIntoView({block:"center", behavior:"smooth"});
+        } else if (palette.type==="theme") {
+          $("paletteSync").checked=false;
+          $("paletteBase").value=palette.theme.base;
+          $("themeMode").value=palette.theme.mode;
+          currentPurpose=purposeOf(palette.theme);
+          $("recommendationTarget").value=String(palette.theme.threshold||4.5);
+          updateRecommendations();
+          generatePalettes();
+          renderTheme(palette.theme);
+          $("themeBuilder").scrollIntoView({block:"start",behavior:"smooth"});
+        } else { loadEditor(palette.colors); }
+      }),
+      makeButton("삭제", () => {
+        if (!confirm("이 조합을 삭제할까요?")) return;
+        if (writeCollection(readCollection().filter(p => p.id !== palette.id))) {
+          renderSavedPalettes();
+          $("saveMessage").textContent = "삭제했습니다.";
+        }
+      })
+    );
+    item.append(info, actions);
+    container.appendChild(item);
+  });
+}
+
+renderCustomColors();
 
 // ------------------------------------
 // 7. 색각 이상 시뮬레이션
@@ -658,6 +1128,7 @@ function processUploadedImage(file) {
     return;
   }
 
+  renderExtractedColors([]);
   if (currentImageUrl) {
     URL.revokeObjectURL(currentImageUrl);
   }
@@ -745,6 +1216,8 @@ function extractImageColors(image) {
 }
 
 function renderExtractedColors(colors) {
+  extractedColors = [...colors];
+  $("imagePaletteActions").hidden = !colors.length;
   const container = $("extractedColors");
 
   container.innerHTML = "";
@@ -787,24 +1260,6 @@ function renderExtractedColors(colors) {
     container.appendChild(chip);
   });
 
-  if (colors.length >= 2) {
-    currentPalettes = createPalette(colors[0]);
-
-    renderPalette(
-      "analogousPalette",
-      currentPalettes.analogous
-    );
-
-    renderPalette(
-      "complementaryPalette",
-      currentPalettes.complementary
-    );
-
-    renderPalette(
-      "triadicPalette",
-      currentPalettes.triadic
-    );
-  }
 }
 
 imageUpload.addEventListener("change", event => {
@@ -844,7 +1299,7 @@ function updateReport() {
   const results = getWcagResults(background, foreground);
 
   $("reportRatio").textContent =
-    results.ratio.toFixed(2) + ":1";
+    formatRatio(results.ratio) + ":1";
 
   $("reportAA").textContent =
     results.aa ? "통과" : "미달";
@@ -861,7 +1316,7 @@ function updateReport() {
   const status = $("reportStatus");
 
   if (results.aa) {
-    status.textContent = "기본 기준 통과";
+    status.textContent = "WCAG AA 대비 기준 통과";
     status.className = "report-status status-pass";
   } else {
     status.textContent = "색상 조정 필요";
@@ -872,55 +1327,14 @@ function updateReport() {
 
   advice.innerHTML = "";
 
-  const messages = [];
+  const messages = [
+    ["WCAG AA (기본 기준 · 일반 글자)", "aaResult"],
+    ["WCAG AA (기본 기준 · 큰 글자)", "aaLargeResult"],
+    ["WCAG AAA (높은 기준 · 일반 글자)", "aaaResult"],
+    ["WCAG AAA (높은 기준 · 큰 글자)", "aaaLargeResult"]
+  ].map(([label, id]) => `${label}: ${$(id).textContent}. ${$(id + "Description").textContent}`);
 
-  if (results.aa) {
-    messages.push(
-      `현재 대비율은 ${results.ratio.toFixed(2)}:1입니다. 일반 글자 기본 기준인 4.5:1을 충족합니다.`
-    );
-  } else {
-    const difference = (4.5 - results.ratio).toFixed(2);
-
-    messages.push(
-      `현재 대비율은 ${results.ratio.toFixed(2)}:1입니다. 일반 글자 기본 기준인 4.5:1보다 ${difference}만큼 부족합니다.`
-    );
-
-    messages.push(
-      "글자색을 더 밝거나 어둡게 조정하거나 배경색을 변경하면 글자가 더 잘 보일 수 있습니다."
-    );
-  }
-
-  if (results.aaa) {
-    messages.push(
-      "높은 기준인 7:1도 충족합니다. 일반 글자에 대해 더 엄격한 대비 기준을 만족합니다."
-    );
-  } else {
-    const difference = (7 - results.ratio).toFixed(2);
-
-    messages.push(
-      `높은 기준인 7:1은 아직 충족하지 못했습니다. 현재 기준보다 ${difference}만큼 더 높은 대비가 필요합니다.`
-    );
-  }
-
-  if (results.aaLarge) {
-    messages.push(
-      "큰 글자에 적용되는 기본 기준 3:1을 충족합니다."
-    );
-  } else {
-    messages.push(
-      "큰 글자에 적용되는 기본 기준 3:1도 충족하지 못했습니다."
-    );
-  }
-
-  if (results.aaaLarge) {
-    messages.push(
-      "큰 글자에 적용되는 높은 기준 4.5:1도 충족합니다."
-    );
-  } else {
-    messages.push(
-      "큰 글자에 적용되는 높은 기준 4.5:1은 충족하지 못했습니다."
-    );
-  }
+  messages.push("이 검사는 글자와 배경색의 대비만 평가하며, 웹사이트 전체의 WCAG 준수 여부를 판정하지 않습니다.");
 
   messages.push(
     "색상만으로 정보를 구분하지 말고 텍스트, 아이콘, 테두리 등의 보조 표현을 함께 사용하세요."
@@ -984,12 +1398,7 @@ function updateReportVision() {
   });
 }
 
-$("refreshReport").addEventListener("click", () => {
-  updateContrast();
-  updateVisionSimulation();
 
-  alert("검사 리포트를 갱신했습니다.");
-});
 
 $("printReport").addEventListener("click", () => {
   updateContrast();

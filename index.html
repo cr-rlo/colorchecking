@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#7657e8">
   <title>ColorCheck — Color Accessibility Studio</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
   <div class="app-shell">
@@ -34,8 +34,8 @@
         <div>
           <strong>색상 접근성 검사란?</strong>
           <p>
-            WCAG는 웹사이트를 누구나 읽고 이용하기 쉽게 만들기 위한 국제 기준이에요.
-            ColorCheck는 글자와 배경색의 대비를 확인해 글자가 잘 보이는지 검사해 줍니다.
+            WCAG(Web Content Accessibility Guidelines, 웹 콘텐츠 접근성 지침)는 웹사이트를 누구나 읽고 이용하기 쉽게 만들기 위한 국제 기준이에요.
+            ColorCheck는 글자와 배경의 대비를 계산합니다. PPT, 문서, 포스터에도 읽기 쉬운 색상 조합을 찾는 참고 기준으로 사용할 수 있어요.
           </p>
         </div>
       </section>
@@ -68,6 +68,9 @@
           </div>
         </div>
 
+        <div class="pair-actions">
+          <button id="saveContrast" class="secondary-button" type="button">현재 배경색·글자색 저장</button>
+        </div>
         <div class="contrast-layout">
           <section class="card contrast-card">
             <div class="card-heading">
@@ -86,26 +89,31 @@
 
             <div class="wcag-results">
               <div class="wcag-item">
-                <span>기본 기준 · 일반 글자</span>
-                <strong id="aaResult">-</strong>
+                <div class="wcag-item-heading"><span class="wcag-name"><b>WCAG AA</b> <span class="wcag-qualifier">(기본 기준 · 일반 글자)</span></span>
+                <strong id="aaResult">-</strong></div>
+                <p class="wcag-explanation" id="aaResultDescription"></p>
               </div>
               <div class="wcag-item">
-                <span>기본 기준 · 큰 글자</span>
-                <strong id="aaLargeResult">-</strong>
+                <div class="wcag-item-heading"><span class="wcag-name"><b>WCAG AA</b> <span class="wcag-qualifier">(기본 기준 · 큰 글자)</span></span>
+                <strong id="aaLargeResult">-</strong></div>
+                <p class="wcag-explanation" id="aaLargeResultDescription"></p>
               </div>
               <div class="wcag-item">
-                <span>높은 기준 · 일반 글자</span>
-                <strong id="aaaResult">-</strong>
+                <div class="wcag-item-heading"><span class="wcag-name"><b>WCAG AAA</b> <span class="wcag-qualifier">(높은 기준 · 일반 글자)</span></span>
+                <strong id="aaaResult">-</strong></div>
+                <p class="wcag-explanation" id="aaaResultDescription"></p>
               </div>
               <div class="wcag-item">
-                <span>높은 기준 · 큰 글자</span>
-                <strong id="aaaLargeResult">-</strong>
+                <div class="wcag-item-heading"><span class="wcag-name"><b>WCAG AAA</b> <span class="wcag-qualifier">(높은 기준 · 큰 글자)</span></span>
+                <strong id="aaaLargeResult">-</strong></div>
+                <p class="wcag-explanation" id="aaaLargeResultDescription"></p>
               </div>
             </div>
 
             <p class="notice">
-              기본 기준은 일반적인 웹 콘텐츠에 권장되는 기준이며,
-              높은 기준은 더 엄격한 가독성을 요구합니다.
+              WCAG AA는 기본 대비 기준이고, AAA는 더 엄격한 선택적 기준입니다.
+              큰 글자는 일반 글씨 24px 이상 또는 굵은 글씨 약 18.67px 이상을 뜻합니다.
+              큰 글자는 읽기 쉬워 필요한 대비율이 낮습니다.
             </p>
           </section>
 
@@ -121,7 +129,11 @@
               <span class="preview-overline">COLORCHECK PREVIEW</span>
               <h2>Readable for everyone.</h2>
               <p>좋은 디자인은 누구나 편하게 읽을 수 있어야 합니다.</p>
-              <button class="preview-demo-button" type="button">미리보기 버튼</button>
+              <div class="preview-samples">
+                <div class="preview-sample preview-small">작은 글자 예시 · 12px</div>
+                <div class="preview-sample preview-regular">일반 글자 예시 · 16px</div>
+                <div class="preview-sample preview-large">큰 글자 예시 · 24px</div>
+              </div>
             </div>
           </section>
         </div>
@@ -136,7 +148,14 @@
         </div>
 
         <div class="card">
-          <p class="muted">현재 배경색을 유지하면서 기본 기준을 충족하는 글자색을 추천합니다.</p>
+          <div class="recommendation-settings">
+            <label for="recommendationTarget">추천 가독성 기준</label>
+            <select id="recommendationTarget">
+              <option value="4.5">WCAG AA (기본 기준 · 4.5:1)</option>
+              <option value="7">WCAG AAA (높은 기준 · 7:1)</option>
+            </select>
+          </div>
+          <p class="muted">선택한 기준은 아래 접근성 팔레트와 용도별 디자인에도 적용됩니다. 현재 배경색에서 기준을 충족하는 글자색을 추천합니다.</p>
           <div id="recommendations" class="color-list"></div>
         </div>
       </section>
@@ -145,27 +164,71 @@
         <div class="section-heading">
           <div>
             <span class="step-label">05 / PALETTE GENERATOR</span>
-            <h2>컬러 팔레트 생성기</h2>
+            <h2>접근성 맞춤 컬러 팔레트</h2>
           </div>
         </div>
 
         <div class="card">
           <div class="palette-toolbar">
-            <p class="muted">현재 배경색을 기준으로 배색 조합을 생성합니다.</p>
-            <button id="generatePalette" class="primary-button" type="button">팔레트 생성</button>
+            <p class="muted">기준색에 어울리는 배경색과 읽기 쉬운 글자색을 함께 추천합니다. 선택한 일반 글자 기준에 맞지 않으면 배경색의 밝기를 조정합니다. 색상 코드를 누르면 복사할 수 있습니다.</p>
           </div>
 
+          <div class="palette-base-controls">
+            <label for="paletteBase">팔레트 기준색</label>
+            <input id="paletteBase" type="color" value="#7657E8">
+            <output id="paletteBaseHex">#7657E8</output>
+            <label class="sync-label"><input id="paletteSync" type="checkbox" checked> 검사 배경색과 연동</label>
+          </div>
+          <p id="paletteTargetNotice" class="muted"></p>
+          <p id="paletteStatus" class="notice" role="status"></p>
           <div class="palette-group">
-            <h3>유사색</h3>
+            <div class="palette-group-heading">
+              <h3>유사색</h3>
+              <button type="button" class="small-button save-generated" data-palette="analogous">이 조합 저장</button>
+            </div>
             <div id="analogousPalette" class="palette-colors"></div>
           </div>
           <div class="palette-group">
-            <h3>보색</h3>
+            <div class="palette-group-heading">
+              <h3>보색</h3>
+              <button type="button" class="small-button save-generated" data-palette="complementary">이 조합 저장</button>
+            </div>
             <div id="complementaryPalette" class="palette-colors"></div>
           </div>
           <div class="palette-group">
-            <h3>삼각 배색</h3>
+            <div class="palette-group-heading">
+              <h3>삼각 배색</h3>
+              <button type="button" class="small-button save-generated" data-palette="triadic">이 조합 저장</button>
+            </div>
             <div id="triadicPalette" class="palette-colors"></div>
+          </div>
+          <div id="themeBuilder" class="theme-builder">
+            <div class="theme-heading">
+              <div>
+                <h3>용도별 디자인 색상 추천</h3>
+                <p class="muted">사용할 디자인의 종류에 맞게 색상의 역할과 미리보기를 제공합니다.</p>
+              </div>
+              <label class="theme-mode-label">배경 스타일
+                <select id="themeMode"><option value="light">밝은 배경</option><option value="dark">어두운 배경</option></select>
+              </label>
+            </div>
+            <div class="purpose-options" role="group" aria-label="디자인 용도">
+              <button type="button" data-purpose="presentation" aria-pressed="true">프레젠테이션 · PPT</button>
+              <button type="button" data-purpose="document" aria-pressed="false">보고서 · 문서</button>
+              <button type="button" data-purpose="web" aria-pressed="false">웹사이트 · 앱</button>
+              <button type="button" data-purpose="poster" aria-pressed="false">포스터 · 카드뉴스</button>
+            </div>
+            <div id="themeExample" class="theme-example"></div>
+            <div id="themeRoles" class="theme-roles"></div>
+            <h4 class="theme-check-heading">역할별 대비 결과</h4>
+            <div id="themeChecks" class="theme-checks"></div>
+            <p id="themeNotice" class="notice"></p>
+            <div class="editor-actions">
+              <button id="saveThemePalette" class="primary-button" type="button">이 디자인 조합 저장</button>
+              <button id="copyThemeColors" class="secondary-button" type="button">색상 목록 복사</button>
+              <button id="copyThemeCss" class="secondary-button" type="button" hidden>CSS 변수 복사</button>
+              <span id="themeCopyStatus" class="notice" role="status"></span>
+            </div>
           </div>
         </div>
       </section>
@@ -179,10 +242,22 @@
         </div>
 
         <div class="card">
-          <div class="save-palette-row">
-            <input id="paletteName" type="text" placeholder="팔레트 이름 입력" maxlength="30">
-            <button id="savePalette" class="primary-button" type="button">현재 팔레트 저장</button>
+          <div id="customEditor" class="custom-editor">
+            <h3>나만의 팔레트 만들기</h3>
+            <p class="muted">원하는 색을 직접 선택하거나 HEX 코드를 입력하세요. 1~10개의 색상을 저장할 수 있습니다.</p>
+            <div id="customColors" class="custom-colors"></div><div id="customPairSummary" class="custom-pair-summary"></div>
+            <div class="editor-actions">
+              <button id="addCustomColor" class="secondary-button" type="button">+ 색상 추가</button>
+              <button id="useCurrentColors" class="secondary-button" type="button">현재 검사 색상 가져오기</button>
+              <button id="saveCustomPalette" class="primary-button" type="button">내 조합 저장</button>
+            </div>
           </div>
+          <div class="collection-heading">
+            <h3>저장한 조합</h3>
+            <span id="savedCount" class="muted"></span>
+          </div>
+          <p class="muted">저장한 조합은 이 브라우저에 보관됩니다. 이전 색상 설정과 디자인 용도별 미리보기를 복원할 수 있습니다.</p>
+          <p id="saveMessage" class="notice" role="status"></p>
           <div id="savedPalettes" class="saved-palettes"></div>
         </div>
       </section>
@@ -238,6 +313,10 @@
           <p id="imageError" class="error-message" role="alert"></p>
           <img id="uploadedImage" class="uploaded-image" alt="업로드한 이미지 미리보기">
           <div id="extractedColors" class="extracted-colors"></div>
+          <div id="imagePaletteActions" class="editor-actions" hidden>
+            <button id="saveImagePalette" class="secondary-button" type="button">추출 색상 저장</button>
+            <button id="editImagePalette" class="secondary-button" type="button">추출 색상 편집</button>
+          </div>
           <p class="notice">이미지는 브라우저 내부에서 처리되며 별도 서버로 전송되지 않습니다.</p>
         </div>
       </section>
@@ -265,11 +344,11 @@
               <strong id="reportRatio">-</strong>
             </div>
             <div>
-              <span class="muted">기본 기준 · 일반 글자</span>
+              <span class="muted">WCAG AA (기본 기준 · 일반 글자)</span>
               <strong id="reportAA">-</strong>
             </div>
             <div>
-              <span class="muted">높은 기준 · 일반 글자</span>
+              <span class="muted">WCAG AAA (높은 기준 · 일반 글자)</span>
               <strong id="reportAAA">-</strong>
             </div>
           </div>
@@ -302,7 +381,6 @@
           </div>
 
           <div class="report-actions">
-            <button id="refreshReport" class="secondary-button" type="button">리포트 갱신</button>
             <button id="printReport" class="primary-button" type="button">PDF로 저장 / 인쇄</button>
           </div>
 
@@ -317,6 +395,20 @@
     </footer>
   </div>
 
-  <script src="script.js"></script>
+  <dialog id="saveDialog" class="save-dialog" aria-labelledby="saveDialogTitle">
+    <form id="saveForm">
+      <h2 id="saveDialogTitle">색상 조합 저장</h2>
+      <p id="saveType" class="muted"></p>
+      <div id="savePreview" class="dialog-colors"></div><div id="savePairPreview" class="save-pair-preview"></div>
+      <label for="saveName">팔레트 이름</label>
+      <input id="saveName" type="text" maxlength="30" required autocomplete="off" placeholder="예: 홈페이지 색상">
+      <p id="saveError" class="error-message" role="alert"></p>
+      <div class="editor-actions dialog-actions">
+        <button id="cancelSave" class="secondary-button" type="button">취소</button>
+        <button class="primary-button" type="submit">저장</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="script.js?v=16"></script>
 </body>
 </html>
