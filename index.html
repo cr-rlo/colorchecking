@@ -1,0 +1,235 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f7f7fb">
+  <title>ColorCheck - Color Accessibility Studio</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="logo" href="#">
+      <span class="logo-mark">C</span>
+      <span>ColorCheck</span>
+    </a>
+    <div class="topbar-right">
+      <span class="topbar-label">COLOR ACCESSIBILITY STUDIO</span>
+      <button id="themeToggle" class="icon-button" aria-label="테마 변경">☾</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="eyebrow">DESIGN WITH ACCESSIBILITY</div>
+      <h1>더 나은 색상 조합을<br><span>쉽게 찾아보세요.</span></h1>
+      <p>색상 대비를 검사하고, 접근성에 맞는 조합을 만들고,<br>
+        다양한 색각 유형에서 어떻게 보이는지 확인하세요.</p>
+    </section>
+
+    <section class="main-grid">
+      <div class="panel color-panel">
+        <div class="section-heading">
+          <div>
+            <span class="step-label">01 / COLOR PICKER</span>
+            <h2>색상 선택</h2>
+          </div>
+        </div>
+
+        <div class="color-input-group">
+          <label for="backgroundColor">배경 색상</label>
+          <div class="color-control">
+            <input type="color" id="backgroundColor" value="#635BDB">
+            <input type="text" id="backgroundHex" value="#635BDB" maxlength="7">
+          </div>
+        </div>
+
+        <div class="color-input-group">
+          <label for="textColor">글자 색상</label>
+          <div class="color-control">
+            <input type="color" id="textColor" value="#FFFFFF">
+            <input type="text" id="textHex" value="#FFFFFF" maxlength="7">
+          </div>
+        </div>
+
+        <button id="swapButton" class="secondary-button">⇄ 색상 교체</button>
+
+        <div class="divider"></div>
+
+        <div class="section-heading small-heading">
+          <div>
+            <span class="step-label">02 / CONTRAST RATIO</span>
+            <h2>대비율 검사</h2>
+          </div>
+        </div>
+
+        <div class="contrast-score">
+          <span id="contrastRatio">6.00:1</span>
+          <span class="score-caption">CONTRAST RATIO</span>
+        </div>
+
+        <div id="wcagResults" class="wcag-results"></div>
+        <p id="contrastMessage" class="helper-text"></p>
+      </div>
+
+      <div class="panel preview-panel">
+        <div class="section-heading">
+          <div>
+            <span class="step-label">03 / LIVE PREVIEW</span>
+            <h2>실시간 미리보기</h2>
+          </div>
+          <span class="live-badge">LIVE</span>
+        </div>
+
+        <div id="previewCard" class="preview-card">
+          <span class="preview-tag">COLORCHECK PREVIEW</span>
+          <h3>Design for everyone.</h3>
+          <p>좋은 디자인은 누구나 쉽게 읽고 이해할 수 있어야 합니다.</p>
+          <button type="button" class="preview-button">미리보기 버튼</button>
+        </div>
+
+        <div class="preview-meta">
+          <div>
+            <span>BACKGROUND</span>
+            <strong id="previewBackground">#635BDB</strong>
+          </div>
+          <div>
+            <span>TEXT</span>
+            <strong id="previewText">#FFFFFF</strong>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="section-heading small-heading">
+          <div>
+            <span class="step-label">04 / RECOMMENDATION</span>
+            <h2>접근성 색상 추천</h2>
+          </div>
+        </div>
+
+        <div class="recommendation-controls">
+          <button class="secondary-button recommendation-button" data-level="aa">AA 추천</button>
+          <button class="secondary-button recommendation-button" data-level="aaa">AAA 추천</button>
+        </div>
+        <div id="recommendations" class="recommendations"></div>
+        <p id="recommendationMessage" class="helper-text"></p>
+      </div>
+    </section>
+
+    <section class="panel palette-section">
+      <div class="section-heading">
+        <div>
+          <span class="step-label">05 / COLOR HARMONY</span>
+          <h2>컬러 팔레트 생성기</h2>
+        </div>
+      </div>
+
+      <div class="palette-base">
+        <label for="paletteBaseColor">기준 색상</label>
+        <div class="color-control">
+          <input type="color" id="paletteBaseColor" value="#635BDB">
+          <span id="paletteBaseHex">#635BDB</span>
+        </div>
+        <button id="useBackgroundButton" class="secondary-button">현재 배경색 사용</button>
+      </div>
+
+      <div class="palette-grid">
+        <div class="palette-card">
+          <h3>유사색</h3>
+          <p>색상환에서 가까운 색상 조합</p>
+          <div id="analogousPalette" class="palette-colors"></div>
+          <button class="apply-palette-button" data-palette="analogous">미리보기에 적용</button>
+        </div>
+
+        <div class="palette-card">
+          <h3>보색</h3>
+          <p>서로 반대되는 색상 조합</p>
+          <div id="complementaryPalette" class="palette-colors"></div>
+          <button class="apply-palette-button" data-palette="complementary">미리보기에 적용</button>
+        </div>
+
+        <div class="palette-card">
+          <h3>삼각 배색</h3>
+          <p>색상환에서 균형을 이루는 조합</p>
+          <div id="triadicPalette" class="palette-colors"></div>
+          <button class="apply-palette-button" data-palette="triadic">미리보기에 적용</button>
+        </div>
+      </div>
+      <p id="paletteMessage" class="helper-text"></p>
+    </section>
+
+    <section class="panel saved-section">
+      <div class="section-heading">
+        <div>
+          <span class="step-label">06 / MY COLLECTION</span>
+          <h2>내 팔레트 보관함</h2>
+        </div>
+      </div>
+
+      <p class="helper-text">마음에 드는 팔레트를 저장하고 다시 사용할 수 있습니다.</p>
+
+      <div class="save-palette-form">
+        <input type="text" id="paletteName" placeholder="팔레트 이름을 입력하세요" maxlength="30">
+        <button id="savePaletteButton" class="primary-button">팔레트 저장</button>
+      </div>
+
+      <p id="savedMessage" class="helper-text" role="status"></p>
+      <div id="savedPalettes" class="saved-palettes"></div>
+    </section>
+
+    <section class="panel simulation-section">
+      <div class="section-heading">
+        <div>
+          <span class="step-label">07 / COLOR VISION SIMULATOR</span>
+          <h2>색각 이상 시뮬레이션</h2>
+        </div>
+        <span class="simulation-badge">NEW</span>
+      </div>
+
+      <p class="helper-text">
+        선택한 색상 조합이 서로 다른 색각 유형에서 어떻게 보일 수 있는지 확인하세요.
+      </p>
+
+      <div class="simulation-tabs" role="group" aria-label="색각 유형 선택">
+        <button class="simulation-tab active" data-vision="normal">일반 시야</button>
+        <button class="simulation-tab" data-vision="protanopia">적색맹</button>
+        <button class="simulation-tab" data-vision="deuteranopia">녹색맹</button>
+        <button class="simulation-tab" data-vision="tritanopia">청황색맹</button>
+      </div>
+
+      <div id="simulationPreview" class="simulation-preview">
+        <span class="preview-tag">COLOR VISION PREVIEW</span>
+        <h3>Design for everyone.</h3>
+        <p>모든 사용자가 정보를 편하게 읽을 수 있는 색상 조합을 만들어 보세요.</p>
+        <button type="button" class="preview-button">확인하기</button>
+      </div>
+
+      <div class="simulation-colors">
+        <div>
+          <span>배경 색상</span>
+          <strong id="simBackgroundHex">#635BDB</strong>
+        </div>
+        <div>
+          <span>글자 색상</span>
+          <strong id="simTextHex">#FFFFFF</strong>
+        </div>
+      </div>
+
+      <p id="simulationDescription" class="helper-text">
+        일반 시야 기준으로 색상을 표시하고 있습니다.
+      </p>
+      <p class="disclaimer">
+        시뮬레이션은 색각 특성을 근사한 시각적 참고 자료이며 실제 개인의 시각 경험을 완벽하게 재현하지 않습니다.
+      </p>
+    </section>
+
+    <footer>
+      <span>ColorCheck</span>
+      <span>Designed for accessible experiences.</span>
+    </footer>
+  </main>
+</body>
+</html>
