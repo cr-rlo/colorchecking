@@ -977,3 +977,14 @@ button:focus-visible, input:focus-visible { outline:2px solid var(--primary); ou
 .recommendation-settings { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:0 0 12px; font-size:14px; font-weight:600; }
 .recommendation-settings select { max-width:100%; padding:9px 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; font-weight:500; }
 #paletteTargetNotice { margin:10px 0 8px; font-size:13px; line-height:1.6; }
+
+/* 팔레트 백업 */
+.collection-backup { display:flex; align-items:center; flex-wrap:wrap; gap:12px 20px; margin:16px 0; padding:18px; border:1px solid var(--border); border-radius:12px; background:var(--bg); }
+.backup-description { flex:1 1 250px; min-width:0; }
+.backup-description h4 { font-size:14px; margin:0 0 6px; }
+.backup-description p { font-size:13px; line-height:1.6; margin:0; }
+.backup-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.backup-actions button { min-height:40px; font-size:12px; }
+.backup-status { width:100%; margin:0; line-height:1.6; overflow-wrap:anywhere; }
+.backup-status:empty { display:none; }
+@media(max-width:520px) { .collection-backup { padding:14px; } .backup-actions { width:100%; } .backup-actions button { flex:1 1 130px; } }
