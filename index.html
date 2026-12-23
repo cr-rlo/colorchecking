@@ -4,17 +4,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#f7f7fb">
   <title>ColorCheck - Color Accessibility Studio</title>
   <link rel="stylesheet" href="style.css">
   <script src="script.js" defer></script>
 </head>
 <body>
   <header class="topbar">
-    <a class="logo" href="#">
-      <span class="logo-mark">C</span>
-      <span>ColorCheck</span>
-    </a>
+    <a class="logo" href="#"><span class="logo-mark">C</span> ColorCheck</a>
     <div class="topbar-right">
       <span class="topbar-label">COLOR ACCESSIBILITY STUDIO</span>
       <button id="themeToggle" class="icon-button" aria-label="테마 변경">☾</button>
@@ -30,7 +26,7 @@
     </section>
 
     <section class="main-grid">
-      <div class="panel color-panel">
+      <div class="panel">
         <div class="section-heading">
           <div>
             <span class="step-label">01 / COLOR PICKER</span>
@@ -74,7 +70,7 @@
         <p id="contrastMessage" class="helper-text"></p>
       </div>
 
-      <div class="panel preview-panel">
+      <div class="panel">
         <div class="section-heading">
           <div>
             <span class="step-label">03 / LIVE PREVIEW</span>
@@ -91,14 +87,8 @@
         </div>
 
         <div class="preview-meta">
-          <div>
-            <span>BACKGROUND</span>
-            <strong id="previewBackground">#635BDB</strong>
-          </div>
-          <div>
-            <span>TEXT</span>
-            <strong id="previewText">#FFFFFF</strong>
-          </div>
+          <div><span>BACKGROUND</span><strong id="previewBackground">#635BDB</strong></div>
+          <div><span>TEXT</span><strong id="previewText">#FFFFFF</strong></div>
         </div>
 
         <div class="divider"></div>
@@ -119,7 +109,7 @@
       </div>
     </section>
 
-    <section class="panel palette-section">
+    <section class="panel">
       <div class="section-heading">
         <div>
           <span class="step-label">05 / COLOR HARMONY</span>
@@ -143,14 +133,12 @@
           <div id="analogousPalette" class="palette-colors"></div>
           <button class="apply-palette-button" data-palette="analogous">미리보기에 적용</button>
         </div>
-
         <div class="palette-card">
           <h3>보색</h3>
           <p>서로 반대되는 색상 조합</p>
           <div id="complementaryPalette" class="palette-colors"></div>
           <button class="apply-palette-button" data-palette="complementary">미리보기에 적용</button>
         </div>
-
         <div class="palette-card">
           <h3>삼각 배색</h3>
           <p>색상환에서 균형을 이루는 조합</p>
@@ -161,39 +149,33 @@
       <p id="paletteMessage" class="helper-text"></p>
     </section>
 
-    <section class="panel saved-section">
+    <section class="panel">
       <div class="section-heading">
         <div>
           <span class="step-label">06 / MY COLLECTION</span>
           <h2>내 팔레트 보관함</h2>
         </div>
       </div>
-
       <p class="helper-text">마음에 드는 팔레트를 저장하고 다시 사용할 수 있습니다.</p>
-
       <div class="save-palette-form">
         <input type="text" id="paletteName" placeholder="팔레트 이름을 입력하세요" maxlength="30">
         <button id="savePaletteButton" class="primary-button">팔레트 저장</button>
       </div>
-
       <p id="savedMessage" class="helper-text" role="status"></p>
       <div id="savedPalettes" class="saved-palettes"></div>
     </section>
 
-    <section class="panel simulation-section">
+    <section class="panel">
       <div class="section-heading">
         <div>
           <span class="step-label">07 / COLOR VISION SIMULATOR</span>
           <h2>색각 이상 시뮬레이션</h2>
         </div>
-        <span class="simulation-badge">NEW</span>
+        <span class="simulation-badge">SIMULATOR</span>
       </div>
+      <p class="helper-text">선택한 색상 조합이 여러 색각 유형에서 어떻게 보일 수 있는지 확인하세요.</p>
 
-      <p class="helper-text">
-        선택한 색상 조합이 서로 다른 색각 유형에서 어떻게 보일 수 있는지 확인하세요.
-      </p>
-
-      <div class="simulation-tabs" role="group" aria-label="색각 유형 선택">
+      <div class="simulation-tabs">
         <button class="simulation-tab active" data-vision="normal">일반 시야</button>
         <button class="simulation-tab" data-vision="protanopia">적색맹</button>
         <button class="simulation-tab" data-vision="deuteranopia">녹색맹</button>
@@ -204,26 +186,59 @@
         <span class="preview-tag">COLOR VISION PREVIEW</span>
         <h3>Design for everyone.</h3>
         <p>모든 사용자가 정보를 편하게 읽을 수 있는 색상 조합을 만들어 보세요.</p>
-        <button type="button" class="preview-button">확인하기</button>
+        <button class="preview-button" type="button">확인하기</button>
       </div>
 
       <div class="simulation-colors">
+        <div><span>배경 색상</span><strong id="simBackgroundHex">#635BDB</strong></div>
+        <div><span>글자 색상</span><strong id="simTextHex">#FFFFFF</strong></div>
+      </div>
+      <p id="simulationDescription" class="helper-text"></p>
+      <p class="disclaimer">시뮬레이션은 색각 특성을 근사한 참고 자료이며 실제 개인의 시각 경험을 완벽하게 재현하지 않습니다.</p>
+    </section>
+
+    <!-- 8단계: 이미지 색상 추출 -->
+    <section class="panel image-section">
+      <div class="section-heading">
         <div>
-          <span>배경 색상</span>
-          <strong id="simBackgroundHex">#635BDB</strong>
+          <span class="step-label">08 / IMAGE COLOR EXTRACTOR</span>
+          <h2>이미지에서 색상 추출</h2>
         </div>
-        <div>
-          <span>글자 색상</span>
-          <strong id="simTextHex">#FFFFFF</strong>
+        <span class="simulation-badge">NEW</span>
+      </div>
+
+      <p class="helper-text">
+        사진이나 디자인 이미지를 업로드하면 주요 색상 6개를 자동으로 추출합니다.
+      </p>
+
+      <label for="imageUpload" class="upload-area" id="uploadArea">
+        <span class="upload-icon">＋</span>
+        <strong>이미지를 선택하거나 여기에 놓으세요</strong>
+        <span>PNG, JPG, WEBP · 최대 10MB</span>
+        <input type="file" id="imageUpload" accept="image/png,image/jpeg,image/webp">
+      </label>
+
+      <div id="imageWorkspace" class="image-workspace hidden">
+        <div class="uploaded-image-wrap">
+          <img id="uploadedImage" alt="업로드한 이미지 미리보기">
+        </div>
+
+        <div class="extracted-area">
+          <h3>추출된 주요 색상</h3>
+          <p class="helper-text">색상을 클릭하면 HEX 코드를 복사합니다.</p>
+          <div id="extractedColors" class="extracted-colors"></div>
+          <div class="image-actions">
+            <button id="applyExtractedBackground" class="secondary-button">첫 번째 색상을 배경에 적용</button>
+            <button id="applyExtractedText" class="secondary-button">두 번째 색상을 글자에 적용</button>
+          </div>
+          <button id="useExtractedPalette" class="primary-button full-button">
+            추출 색상으로 팔레트 만들기
+          </button>
         </div>
       </div>
 
-      <p id="simulationDescription" class="helper-text">
-        일반 시야 기준으로 색상을 표시하고 있습니다.
-      </p>
-      <p class="disclaimer">
-        시뮬레이션은 색각 특성을 근사한 시각적 참고 자료이며 실제 개인의 시각 경험을 완벽하게 재현하지 않습니다.
-      </p>
+      <p id="imageMessage" class="helper-text" role="status"></p>
+      <p class="disclaimer">이미지는 브라우저 안에서 처리됩니다. 서버로 업로드하지 않습니다.</p>
     </section>
 
     <footer>

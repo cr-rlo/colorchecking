@@ -1,6 +1,6 @@
 
-const $ = (selector) => document.querySelector(selector);
-const $$ = (selector) => [...document.querySelectorAll(selector)];
+const $ = selector => document.querySelector(selector);
+const $$ = selector => [...document.querySelectorAll(selector)];
 
 const backgroundColor = $("#backgroundColor");
 const textColor = $("#textColor");
@@ -18,6 +18,8 @@ let currentPalettes = {
 };
 
 let currentVision = "normal";
+let extractedColors = [];
+let currentImageUrl = null;
 
 // -------------------------------------
 // HEX / RGB 변환
@@ -73,10 +75,9 @@ function getLuminance(hex) {
 function calculateContrast(bg, fg) {
   const l1 = getLuminance(bg);
   const l2 = getLuminance(fg);
-  const lighter = Math.max(l1, l2);
-  const darker = Math.min(l1, l2);
 
-  return (lighter + 0.05) / (darker + 0.05);
+  return (Math.max(l1, l2) + 0.05) /
+    (Math.min(l1, l2) + 0.05);
 }
 
 function showResult() {
@@ -113,7 +114,7 @@ function showResult() {
   $("#contrastMessage").textContent =
     ratio >= 4.5
       ? "일반 텍스트에 대한 WCAG AA 기준을 충족합니다."
-      : "일반 텍스트의 가독성을 높이려면 대비율을 개선해 보세요.";
+      : "가독성을 높이려면 대비율을 개선해 보세요.";
 
   previewCard.style.backgroundColor = bg;
   previewCard.style.color = fg;
@@ -125,19 +126,25 @@ function showResult() {
 }
 
 // -------------------------------------
-// 색상 입력 연결
+// 색상 입력
 // -------------------------------------
 
 function updateColor(source) {
   if (source === "backgroundHex") {
     const value = normalizeHex(backgroundHex.value);
-    if (!isValidHex(value)) return;
+    if (!isValidHex(value)) {
+      $("#contrastMessage").textContent = "올바른 HEX 색상 코드를 입력해 주세요.";
+      return;
+    }
     backgroundColor.value = value;
   }
 
   if (source === "textHex") {
     const value = normalizeHex(textHex.value);
-    if (!isValidHex(value)) return;
+    if (!isValidHex(value)) {
+      $("#contrastMessage").textContent = "올바른 HEX 색상 코드를 입력해 주세요.";
+      return;
+    }
     textColor.value = value;
   }
 
@@ -149,7 +156,6 @@ function updateColor(source) {
 
 backgroundColor.addEventListener("input", () => updateColor());
 textColor.addEventListener("input", () => updateColor());
-
 backgroundHex.addEventListener("change", () => updateColor("backgroundHex"));
 textHex.addEventListener("change", () => updateColor("textHex"));
 
@@ -165,19 +171,11 @@ $("#swapButton").addEventListener("click", () => {
 // -------------------------------------
 
 function findClosestPassingColor(bg, original, target) {
-  const black = "#000000";
-  const white = "#FFFFFF";
-
-  const blackPasses = calculateContrast(bg, black) >= target;
-  const whitePasses = calculateContrast(bg, white) >= target;
-
-  if (!blackPasses && !whitePasses) return null;
-
+  const endpoints = ["#000000", "#FFFFFF"];
   const originalRgb = hexToRgb(original);
-
   const candidates = [];
 
-  [black, white].forEach(endpoint => {
+  endpoints.forEach(endpoint => {
     if (calculateContrast(bg, endpoint) < target) return;
 
     const endRgb = hexToRgb(endpoint);
@@ -188,13 +186,11 @@ function findClosestPassingColor(bg, original, target) {
     for (let i = 0; i < 24; i++) {
       const mid = (low + high) / 2;
 
-      const mixed = {
+      const candidate = rgbToHex({
         r: originalRgb.r + (endRgb.r - originalRgb.r) * mid,
         g: originalRgb.g + (endRgb.g - originalRgb.g) * mid,
         b: originalRgb.b + (endRgb.b - originalRgb.b) * mid
-      };
-
-      const candidate = rgbToHex(mixed);
+      });
 
       if (calculateContrast(bg, candidate) >= target) {
         best = candidate;
@@ -213,23 +209,23 @@ function findClosestPassingColor(bg, original, target) {
   });
 
   candidates.sort((a, b) => a.distance - b.distance);
-
   return candidates[0]?.color || null;
 }
 
 function renderRecommendations(level) {
   const target = level === "aaa" ? 7 : 4.5;
-  const bg = backgroundColor.value;
-  const original = textColor.value;
+  const recommended = findClosestPassingColor(
+    backgroundColor.value,
+    textColor.value,
+    target
+  );
 
-  const recommended = findClosestPassingColor(bg, original, target);
   const container = $("#recommendations");
-
   container.replaceChildren();
 
   if (!recommended) {
     $("#recommendationMessage").textContent =
-      "현재 배경색에서는 해당 기준을 만족하는 검정 또는 흰색 계열의 추천 색상을 찾을 수 없습니다. 배경색을 변경해 보세요.";
+      "현재 배경색에서는 이 기준을 만족하는 검정 또는 흰색 계열을 찾을 수 없습니다.";
     return;
   }
 
@@ -269,41 +265,28 @@ $$(".recommendation-button").forEach(button => {
 });
 
 // -------------------------------------
-// HSL 변환 및 배색 생성
+// HSL 및 팔레트 생성
 // -------------------------------------
 
 function hexToHsl(hex) {
   const { r, g, b } = hexToRgb(hex);
-
-  const red = r / 255;
-  const green = g / 255;
-  const blue = b / 255;
+  const red = r / 255, green = g / 255, blue = b / 255;
 
   const max = Math.max(red, green, blue);
   const min = Math.min(red, green, blue);
 
-  let h = 0;
-  let s = 0;
+  let h = 0, s = 0;
   const l = (max + min) / 2;
 
   if (max !== min) {
     const d = max - min;
-    s = l > 0.5
-      ? d / (2 - max - min)
-      : d / (max + min);
+    s = l > .5 ? d / (2 - max - min) : d / (max + min);
 
     switch (max) {
-      case red:
-        h = (green - blue) / d + (green < blue ? 6 : 0);
-        break;
-      case green:
-        h = (blue - red) / d + 2;
-        break;
-      case blue:
-        h = (red - green) / d + 4;
-        break;
+      case red: h = (green - blue) / d + (green < blue ? 6 : 0); break;
+      case green: h = (blue - red) / d + 2; break;
+      case blue: h = (red - green) / d + 4; break;
     }
-
     h *= 60;
   }
 
@@ -362,29 +345,31 @@ function renderPalette(type, colors) {
   container.replaceChildren();
 
   colors.forEach(color => {
-    const wrapper = document.createElement("div");
-    wrapper.className = "palette-color";
-    wrapper.style.backgroundColor = color;
-    wrapper.title = `${color} - 클릭하여 복사`;
+    const swatch = document.createElement("button");
+    swatch.type = "button";
+    swatch.className = "palette-color";
+    swatch.style.backgroundColor = color;
+    swatch.title = `${color} 복사`;
+    swatch.setAttribute("aria-label", `${color} 복사`);
 
-    wrapper.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(color);
-        $("#paletteMessage").textContent = `${color} 복사 완료`;
-      } catch {
-        $("#paletteMessage").textContent =
-          "복사할 수 없습니다. HEX 값을 직접 복사해 주세요.";
-      }
-    });
-
-    container.appendChild(wrapper);
+    swatch.addEventListener("click", () => copyColor(color));
+    container.appendChild(swatch);
   });
+}
+
+async function copyColor(color) {
+  try {
+    await navigator.clipboard.writeText(color);
+    $("#paletteMessage").textContent = `${color} 복사 완료`;
+  } catch {
+    $("#paletteMessage").textContent = `HEX 코드: ${color}`;
+  }
 }
 
 function updatePalettes() {
   const base = $("#paletteBaseColor").value.toUpperCase();
-
   $("#paletteBaseHex").textContent = base;
+
   currentPalettes = buildPalettes(base);
 
   Object.entries(currentPalettes).forEach(([type, colors]) => {
@@ -402,14 +387,10 @@ $("#useBackgroundButton").addEventListener("click", () => {
 $$(".apply-palette-button").forEach(button => {
   button.addEventListener("click", () => {
     const colors = currentPalettes[button.dataset.palette];
-
     if (!colors) return;
 
     backgroundColor.value = colors[0];
     textColor.value = colors[1];
-    backgroundHex.value = colors[0];
-    textHex.value = colors[1];
-
     updateColor();
 
     $("#paletteMessage").textContent = "팔레트를 미리보기에 적용했습니다.";
@@ -423,7 +404,6 @@ $$(".apply-palette-button").forEach(button => {
 function getSavedPalettes() {
   try {
     const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-
     if (!Array.isArray(data)) return [];
 
     return data.filter(item =>
@@ -437,8 +417,7 @@ function getSavedPalettes() {
         item.colors[type].every(isValidHex)
       )
     );
-  } catch (error) {
-    console.error("저장된 팔레트를 읽지 못했습니다.", error);
+  } catch {
     return [];
   }
 }
@@ -447,8 +426,7 @@ function savePalettes(palettes) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(palettes));
     return true;
-  } catch (error) {
-    console.error("팔레트 저장 실패", error);
+  } catch {
     $("#savedMessage").textContent = "브라우저 저장 공간을 확인해 주세요.";
     return false;
   }
@@ -457,10 +435,9 @@ function savePalettes(palettes) {
 function renderSavedPalettes() {
   const container = $("#savedPalettes");
   const palettes = getSavedPalettes();
-
   container.replaceChildren();
 
-  if (palettes.length === 0) {
+  if (!palettes.length) {
     const empty = document.createElement("div");
     empty.className = "empty-state";
     empty.textContent = "아직 저장한 팔레트가 없습니다.";
@@ -491,7 +468,6 @@ function renderSavedPalettes() {
       const swatch = document.createElement("div");
       swatch.className = "saved-color";
       swatch.style.backgroundColor = color;
-      swatch.title = color;
       colors.appendChild(swatch);
     });
 
@@ -523,12 +499,8 @@ function saveCurrentPalette() {
   }
 
   const palettes = getSavedPalettes();
-
   const colors = Object.fromEntries(
-    Object.entries(currentPalettes).map(([type, values]) => [
-      type,
-      [...values]
-    ])
+    Object.entries(currentPalettes).map(([type, values]) => [type, [...values]])
   );
 
   const existingIndex = palettes.findIndex(
@@ -537,7 +509,6 @@ function saveCurrentPalette() {
 
   if (existingIndex !== -1) {
     if (!confirm("같은 이름의 팔레트가 있습니다. 덮어쓸까요?")) return;
-
     palettes[existingIndex].colors = colors;
     palettes[existingIndex].createdAt = new Date().toISOString();
   } else {
@@ -553,7 +524,6 @@ function saveCurrentPalette() {
 
   $("#paletteName").value = "";
   $("#savedMessage").textContent = `"${name}" 팔레트를 저장했습니다.`;
-
   renderSavedPalettes();
 }
 
@@ -567,15 +537,13 @@ function applySavedPalette(palette) {
   updateColor();
   updatePalettes();
 
-  $("#savedMessage").textContent =
-    `"${palette.name}" 팔레트를 적용했습니다.`;
+  $("#savedMessage").textContent = `"${palette.name}" 팔레트를 적용했습니다.`;
 }
 
 function deleteSavedPalette(id) {
   if (!confirm("이 팔레트를 삭제할까요?")) return;
 
   const updated = getSavedPalettes().filter(item => item.id !== id);
-
   if (!savePalettes(updated)) return;
 
   $("#savedMessage").textContent = "팔레트를 삭제했습니다.";
@@ -598,10 +566,7 @@ function applyTheme(theme) {
 }
 
 $("#themeToggle").addEventListener("click", () => {
-  const next = document.body.classList.contains("dark")
-    ? "light"
-    : "dark";
-
+  const next = document.body.classList.contains("dark") ? "light" : "dark";
   localStorage.setItem(THEME_KEY, next);
   applyTheme(next);
 });
@@ -612,23 +577,18 @@ $("#themeToggle").addEventListener("click", () => {
 
 const visionMatrices = {
   normal: [
-    [1, 0, 0],
-    [0, 1, 0],
-    [0, 0, 1]
+    [1, 0, 0], [0, 1, 0], [0, 0, 1]
   ],
-
   protanopia: [
     [0.152286, 1.052583, -0.204868],
     [0.114503, 0.786281, 0.099216],
     [-0.003882, -0.048116, 1.051998]
   ],
-
   deuteranopia: [
     [0.367322, 0.860646, -0.227968],
     [0.280085, 0.672501, 0.047413],
     [-0.011820, 0.042940, 0.968881]
   ],
-
   tritanopia: [
     [1.255528, -0.076749, -0.178779],
     [-0.078411, 0.930809, 0.147602],
@@ -638,27 +598,19 @@ const visionMatrices = {
 
 const visionDescriptions = {
   normal: "일반 시야 기준으로 색상을 표시하고 있습니다.",
-  protanopia: "적색 계열을 구분하기 어려운 적색맹 시야를 근사합니다.",
-  deuteranopia: "녹색 계열을 구분하기 어려운 녹색맹 시야를 근사합니다.",
-  tritanopia: "청색과 황색 계열의 구분이 어려운 청황색맹 시야를 근사합니다."
+  protanopia: "적색 계열 구분이 어려운 시야를 근사합니다.",
+  deuteranopia: "녹색 계열 구분이 어려운 시야를 근사합니다.",
+  tritanopia: "청색과 황색 계열 구분이 어려운 시야를 근사합니다."
 };
 
 function linearize(value) {
   const c = value / 255;
-
-  return c <= 0.04045
-    ? c / 12.92
-    : Math.pow((c + 0.055) / 1.055, 2.4);
+  return c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4);
 }
 
 function delinearize(value) {
   const c = Math.max(0, Math.min(1, value));
-
-  return 255 * (
-    c <= 0.0031308
-      ? 12.92 * c
-      : 1.055 * Math.pow(c, 1 / 2.4) - 0.055
-  );
+  return 255 * (c <= .0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - .055);
 }
 
 function simulateColor(hex, vision) {
@@ -666,16 +618,10 @@ function simulateColor(hex, vision) {
 
   const rgb = hexToRgb(hex);
   const matrix = visionMatrices[vision];
-
-  const linear = [
-    linearize(rgb.r),
-    linearize(rgb.g),
-    linearize(rgb.b)
-  ];
+  const linear = [linearize(rgb.r), linearize(rgb.g), linearize(rgb.b)];
 
   const simulated = matrix.map(row =>
-    row.reduce((sum, value, index) =>
-      sum + value * linear[index], 0)
+    row.reduce((sum, value, index) => sum + value * linear[index], 0)
   );
 
   return rgbToHex({
@@ -689,26 +635,222 @@ function updateSimulation() {
   const bg = simulateColor(backgroundColor.value, currentVision);
   const fg = simulateColor(textColor.value, currentVision);
 
-  const preview = $("#simulationPreview");
-
-  preview.style.backgroundColor = bg;
-  preview.style.color = fg;
-
+  $("#simulationPreview").style.backgroundColor = bg;
+  $("#simulationPreview").style.color = fg;
   $("#simBackgroundHex").textContent = bg;
   $("#simTextHex").textContent = fg;
-  $("#simulationDescription").textContent =
-    visionDescriptions[currentVision];
+  $("#simulationDescription").textContent = visionDescriptions[currentVision];
 }
 
 $$(".simulation-tab").forEach(button => {
   button.addEventListener("click", () => {
     currentVision = button.dataset.vision;
 
-    $$(".simulation-tab").forEach(tab => {
-      tab.classList.toggle("active", tab === button);
-    });
+    $$(".simulation-tab").forEach(tab =>
+      tab.classList.toggle("active", tab === button)
+    );
 
     updateSimulation();
+  });
+});
+
+// -------------------------------------
+// 이미지 업로드 및 색상 추출
+// -------------------------------------
+
+const imageUpload = $("#imageUpload");
+const uploadArea = $("#uploadArea");
+
+function showImageMessage(message) {
+  $("#imageMessage").textContent = message;
+}
+
+function loadImageFile(file) {
+  if (!file) return;
+
+  const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+
+  if (!allowedTypes.includes(file.type)) {
+    showImageMessage("JPG, PNG, WEBP 이미지 파일만 사용할 수 있습니다.");
+    return;
+  }
+
+  if (file.size > 10 * 1024 * 1024) {
+    showImageMessage("이미지 크기는 10MB 이하여야 합니다.");
+    return;
+  }
+
+  if (currentImageUrl) URL.revokeObjectURL(currentImageUrl);
+
+  currentImageUrl = URL.createObjectURL(file);
+
+  const image = new Image();
+
+  image.onload = () => {
+    $("#uploadedImage").src = currentImageUrl;
+    $("#imageWorkspace").classList.remove("hidden");
+
+    try {
+      extractedColors = extractDominantColors(image, 6);
+      renderExtractedColors();
+      showImageMessage(`${extractedColors.length}개의 주요 색상을 추출했습니다.`);
+    } catch (error) {
+      console.error(error);
+      showImageMessage("이미지 분석에 실패했습니다. 다른 이미지를 사용해 주세요.");
+    }
+  };
+
+  image.onerror = () => {
+    showImageMessage("이미지를 읽을 수 없습니다.");
+  };
+
+  image.src = currentImageUrl;
+}
+
+function extractDominantColors(image, limit = 6) {
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+
+  // 처리 속도를 위해 이미지를 최대 120 x 120 크기로 축소
+  const maxSize = 120;
+  const scale = Math.min(1, maxSize / Math.max(image.width, image.height));
+
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+  const pixels = context.getImageData(
+    0, 0, canvas.width, canvas.height
+  ).data;
+
+  const colorCounts = new Map();
+
+  for (let i = 0; i < pixels.length; i += 4) {
+    const alpha = pixels[i + 3];
+
+    // 투명도가 낮은 픽셀은 제외
+    if (alpha < 128) continue;
+
+    const r = pixels[i];
+    const g = pixels[i + 1];
+    const b = pixels[i + 2];
+
+    // RGB를 5비트 단위로 묶어 비슷한 색상을 그룹화
+    const qr = r >> 3;
+    const qg = g >> 3;
+    const qb = b >> 3;
+
+    const key = `${qr},${qg},${qb}`;
+
+    if (!colorCounts.has(key)) {
+      colorCounts.set(key, {
+        count: 0,
+        r: 0,
+        g: 0,
+        b: 0
+      });
+    }
+
+    const entry = colorCounts.get(key);
+    entry.count++;
+    entry.r += r;
+    entry.g += g;
+    entry.b += b;
+  }
+
+  const sorted = [...colorCounts.values()]
+    .sort((a, b) => b.count - a.count)
+    .slice(0, limit);
+
+  return sorted.map(item =>
+    rgbToHex({
+      r: item.r / item.count,
+      g: item.g / item.count,
+      b: item.b / item.count
+    })
+  );
+}
+
+function renderExtractedColors() {
+  const container = $("#extractedColors");
+  container.replaceChildren();
+
+  extractedColors.forEach((color, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "extracted-color";
+    button.setAttribute("aria-label", `${color} 복사`);
+
+    const swatch = document.createElement("span");
+    swatch.className = "extracted-swatch";
+    swatch.style.backgroundColor = color;
+
+    const hex = document.createElement("span");
+    hex.className = "extracted-hex";
+    hex.textContent = color;
+
+    button.append(swatch, hex);
+
+    button.addEventListener("click", async () => {
+      await copyColor(color);
+      showImageMessage(`${color} 색상 코드를 복사했습니다.`);
+    });
+
+    container.appendChild(button);
+  });
+}
+
+imageUpload.addEventListener("change", event => {
+  loadImageFile(event.target.files[0]);
+});
+
+// 드래그 앤 드롭
+uploadArea.addEventListener("dragover", event => {
+  event.preventDefault();
+  uploadArea.classList.add("drag-over");
+});
+
+uploadArea.addEventListener("dragleave", () => {
+  uploadArea.classList.remove("drag-over");
+});
+
+uploadArea.addEventListener("drop", event => {
+  event.preventDefault();
+  uploadArea.classList.remove("drag-over");
+
+  const file = event.dataTransfer.files[0];
+  loadImageFile(file);
+});
+
+$("#applyExtractedBackground").addEventListener("click", () => {
+  if (!extractedColors.length) return;
+
+  backgroundColor.value = extractedColors[0];
+  updateColor();
+  showImageMessage("첫 번째 추출 색상을 배경색에 적용했습니다.");
+});
+
+$("#applyExtractedText").addEventListener("click", () => {
+  if (extractedColors.length < 2) return;
+
+  textColor.value = extractedColors[1];
+  updateColor();
+  showImageMessage("두 번째 추출 색상을 글자색에 적용했습니다.");
+});
+
+$("#useExtractedPalette").addEventListener("click", () => {
+  if (!extractedColors.length) return;
+
+  $("#paletteBaseColor").value = extractedColors[0];
+  updatePalettes();
+
+  $("#paletteMessage").textContent =
+    "이미지에서 추출한 첫 번째 색상을 기준으로 팔레트를 만들었습니다.";
+
+  $("#paletteBaseColor").scrollIntoView({
+    behavior: "smooth",
+    block: "center"
   });
 });
 
