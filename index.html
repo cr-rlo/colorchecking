@@ -6,9 +6,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#7657e8">
   <title>ColorCheck — Color Accessibility Studio</title>
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="css/style.css?v=19">
 </head>
 <body>
+  <a class="skip-link" href="#mainContent">본문 바로가기</a>
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="#">
@@ -18,16 +19,26 @@
 
       <div class="header-actions">
         <span class="version-label">COLOR ACCESSIBILITY STUDIO</span>
-        <button id="themeToggle" class="icon-button" type="button" aria-label="테마 변경">☀️</button>
+        <button id="themeToggle" class="icon-button" type="button" aria-label="다크 모드" aria-pressed="false">☀️</button>
       </div>
     </header>
 
-    <main class="main-content">
+    <main id="mainContent" class="main-content" tabindex="-1">
       <section class="hero">
         <div class="eyebrow">DESIGN BETTER. DESIGN ACCESSIBLY.</div>
         <h1>색상에도 <span>접근성</span>이 필요하니까.</h1>
         <p>색상 조합을 분석하고, 누구나 읽기 쉬운 디자인을 만들어 보세요.</p>
       </section>
+
+      <nav class="section-nav" aria-label="ColorCheck 주요 기능">
+        <a href="#contrastSection">대비 검사</a>
+        <a href="#recommendSection">글자색 추천</a>
+        <a href="#paletteSection">컬러 팔레트</a>
+        <a href="#collectionSection">내 보관함</a>
+        <a href="#visionSection">색각 시뮬레이션</a>
+        <a href="#imageSection">이미지 색상</a>
+        <a href="#reportSection">검사 리포트</a>
+      </nav>
 
       <section class="wcag-guide">
         <div class="guide-icon">ⓘ</div>
@@ -40,7 +51,7 @@
         </div>
       </section>
 
-      <section class="workspace">
+      <section id="contrastSection" class="workspace">
         <div class="section-heading">
           <div>
             <span class="step-label">01 / COLOR SETTINGS</span>
@@ -53,7 +64,7 @@
             <label for="bgColor">배경 색상</label>
             <div class="color-input-row">
               <input type="color" id="bgColor" value="#7657E8">
-              <input type="text" id="bgHex" value="#7657E8" maxlength="7" spellcheck="false">
+              <input type="text" id="bgHex" value="#7657E8" maxlength="7" spellcheck="false" autocomplete="off" aria-label="배경색 HEX 코드" aria-describedby="hexMessage">
             </div>
           </div>
 
@@ -63,11 +74,12 @@
             <label for="textColor">글자 색상</label>
             <div class="color-input-row">
               <input type="color" id="textColor" value="#FFFFFF">
-              <input type="text" id="textHex" value="#FFFFFF" maxlength="7" spellcheck="false">
+              <input type="text" id="textHex" value="#FFFFFF" maxlength="7" spellcheck="false" autocomplete="off" aria-label="글자색 HEX 코드" aria-describedby="hexMessage">
             </div>
           </div>
         </div>
 
+        <p id="hexMessage" class="notice hex-message" role="status"></p>
         <div class="pair-actions">
           <button id="saveContrast" class="secondary-button" type="button">현재 배경색·글자색 저장</button>
         </div>
@@ -81,7 +93,7 @@
               <span class="live-tag">실시간 검사</span>
             </div>
 
-            <div class="contrast-score">
+            <div class="contrast-score" role="status" aria-label="색상 대비율" aria-atomic="true">
               <span id="contrastRatio" class="score-number">4.89</span>
               <span class="score-unit">: 1</span>
             </div>
@@ -139,7 +151,7 @@
         </div>
       </section>
 
-      <section class="workspace">
+      <section id="recommendSection" class="workspace">
         <div class="section-heading">
           <div>
             <span class="step-label">04 / ACCESSIBILITY</span>
@@ -160,7 +172,7 @@
         </div>
       </section>
 
-      <section class="workspace">
+      <section id="paletteSection" class="workspace">
         <div class="section-heading">
           <div>
             <span class="step-label">05 / PALETTE GENERATOR</span>
@@ -233,7 +245,7 @@
         </div>
       </section>
 
-      <section class="workspace">
+      <section id="collectionSection" class="workspace">
         <div class="section-heading">
           <div>
             <span class="step-label">06 / SAVED PALETTES</span>
@@ -254,7 +266,7 @@
           </div>
           <div class="collection-heading">
             <h3>저장한 조합</h3>
-            <span id="savedCount" class="muted"></span>
+            <span id="savedCount" class="muted" role="status"></span>
           </div>
           <p class="muted">저장한 조합은 이 브라우저에 보관됩니다. 백업 파일을 이용해 다른 브라우저나 기기로 옮길 수 있어요.</p>
           <div class="collection-backup">
@@ -274,7 +286,7 @@
         </div>
       </section>
 
-      <section class="workspace">
+      <section id="visionSection" class="workspace">
         <div class="section-heading">
           <div>
             <span class="step-label">07 / COLOR VISION</span>
@@ -306,7 +318,7 @@
         </div>
       </section>
 
-      <section class="workspace">
+      <section id="imageSection" class="workspace">
         <div class="section-heading">
           <div>
             <span class="step-label">08 / IMAGE COLOR EXTRACTOR</span>
@@ -316,10 +328,10 @@
 
         <div class="card">
           <label id="uploadArea" class="upload-area" for="imageUpload">
-            <input id="imageUpload" type="file" accept="image/png,image/jpeg,image/webp">
-            <span class="upload-icon">↑</span>
+            <input id="imageUpload" type="file" accept="image/png,image/jpeg,image/webp" aria-label="이미지 파일 선택" aria-describedby="imageFileHint">
+            <span class="upload-icon" aria-hidden="true">↑</span>
             <strong>이미지를 업로드하거나 여기로 드래그하세요.</strong>
-            <span class="muted">PNG, JPG, WEBP · 최대 10MB</span>
+            <span id="imageFileHint" class="muted">PNG, JPG, WEBP · 최대 10MB</span>
           </label>
 
           <p id="imageError" class="error-message" role="alert"></p>
@@ -333,7 +345,7 @@
         </div>
       </section>
 
-      <section class="workspace">
+      <section id="reportSection" class="workspace">
         <div class="section-heading">
           <div>
             <span class="step-label">09 / ACCESSIBILITY REPORT</span>
@@ -421,6 +433,20 @@
       </div>
     </form>
   </dialog>
-  <script src="script.js?v=17"></script>
+  <script src="js/dom.js?v=19"></script>
+  <script src="js/color.js?v=19"></script>
+  <script src="js/engine.js?v=19"></script>
+  <script src="js/model.js?v=19"></script>
+  <script src="js/storage.js?v=19"></script>
+  <script src="js/backupData.js?v=19"></script>
+  <script src="js/contrast.js?v=19"></script>
+  <script src="js/palette.js?v=19"></script>
+  <script src="js/collection.js?v=19"></script>
+  <script src="js/backup.js?v=19"></script>
+  <script src="js/vision.js?v=19"></script>
+  <script src="js/image.js?v=19"></script>
+  <script src="js/report.js?v=19"></script>
+  <script src="js/appearance.js?v=19"></script>
+  <script src="js/main.js?v=19"></script>
 </body>
 </html>
